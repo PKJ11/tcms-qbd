@@ -44,7 +44,7 @@ export default async function TopicsPage({
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Training Topics</h1>
               <p className="text-sm text-gray-500 mt-1">
-                Choose a folder to see its training topics. A topic can be in more than one folder. URS-TOP-001.
+                Choose a folder to see its training topics. A topic can be in more than one folder.
               </p>
             </div>
             {addTopicButton()}

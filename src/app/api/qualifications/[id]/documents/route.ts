@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth'
 import { uploadScannedDocument } from '@/modules/qualification'
 import { prisma } from '@/lib/prisma'
 import { canManageQualifications } from '@/lib/permissions'
+import { canViewQualificationRecord } from '@/lib/qualification-access'
 
 export async function GET(
   _req: NextRequest,
@@ -10,7 +11,20 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
+  }
+
+  const parties = await prisma.qualificationRecord.findUnique({
+    where:  { id: params.id },
+    select: {
+      person:      { select: { id: true } },
+      initiatedBy: { select: { id: true } },
+      supervisor:  { select: { id: true } },
+      signatories: { select: { signedBy: { select: { id: true } }, assignedTo: { select: { id: true } } } },
+    },
+  })
+  if (!parties || !canViewQualificationRecord(session.user, parties)) {
+    return NextResponse.json({ message: 'You do not have access to this qualification record' }, { status: 403 })
   }
 
   const documents = await prisma.scannedDocument.findMany({
@@ -36,10 +50,10 @@ export async function POST(
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
   if (!canManageQualifications(session.user)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   try {

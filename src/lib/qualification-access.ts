@@ -1,0 +1,33 @@
+import { PERMISSIONS, hasAnyRole, type SessionUser } from '@/lib/permissions'
+
+// Trainers, Guest Trainers and the Viewer see qualification records organisation-wide.
+// Everyone else (Trainee / Contractual Employee) sees only the records that concern
+// them: their own qualification, records they created (QA trainee prepares the
+// qualification of a QC analyst), records they supervise, or records they sign off.
+export function hasOrgWideQualificationAccess(user: SessionUser): boolean {
+  return hasAnyRole(user, PERMISSIONS.VIEW_QUALIFICATIONS)
+}
+
+// List scopes a restricted user may not use.
+export const ORG_WIDE_SCOPES = ['all', 'reportees', 'team'] as const
+
+interface QualificationParties {
+  person:      { id: string }
+  initiatedBy: { id: string }
+  supervisor:  { id: string } | null
+  signatories: { signedBy: { id: string } | null; assignedTo: { id: string } | null }[]
+}
+
+export function canViewQualificationRecord(
+  user: SessionUser & { id: string },
+  qual: QualificationParties
+): boolean {
+  if (hasOrgWideQualificationAccess(user)) return true
+  const uid = user.id
+  return (
+    qual.person.id === uid ||
+    qual.initiatedBy.id === uid ||
+    qual.supervisor?.id === uid ||
+    qual.signatories.some((s) => s.signedBy?.id === uid || s.assignedTo?.id === uid)
+  )
+}

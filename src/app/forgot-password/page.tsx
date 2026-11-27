@@ -9,7 +9,7 @@ export default function ForgotPasswordPage() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     // We do not expose whether the Employee ID exists or not
-    // Training Coordinator resets passwords manually via /personnel
+    // The Administrator resets passwords manually via /personnel
     setSubmitted(true)
   }
 
@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
           Forgot password
         </h2>
         <p className="text-sm text-gray-500 mb-6">
-          Password resets must be done by your Training Coordinator.
+          Password resets must be done by your Administrator.
           Contact them with your Employee ID and they will reset your
           password from the Personnel module.
         </p>
@@ -68,7 +68,7 @@ export default function ForgotPasswordPage() {
               style={{ background: '#eff6ff', color: '#1d4ed8' }}
             >
               <strong>Why does this work this way?</strong> For GxP compliance,
-              password resets must be authorised by the Training Coordinator
+              password resets must be authorised by the Administrator
               and logged in the audit trail. Self-service reset is not permitted.
             </div>
 

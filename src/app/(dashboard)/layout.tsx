@@ -4,6 +4,7 @@ import { Sidebar }    from '@/components/layout/Sidebar'
 import { TopBar }     from '@/components/layout/TopBar'
 import { ActiveTrainingsModal } from '@/components/notifications/ActiveTrainingsModal'
 import { SessionTimeoutManager } from '@/components/layout/SessionTimeoutManager'
+import { FeedbackProvider } from '@/components/ui/Feedback'
 
 export default async function DashboardLayout({
   children,
@@ -24,6 +25,7 @@ export default async function DashboardLayout({
   const showExpiryWarn = daysRemaining <= 15 && daysRemaining > 0
 
   return (
+    <FeedbackProvider>
     <div className="flex h-screen overflow-hidden">
 
       {/* Sidebar — fixed on left */}
@@ -61,5 +63,6 @@ export default async function DashboardLayout({
         </main>
       </div>
     </div>
+    </FeedbackProvider>
   )
 }

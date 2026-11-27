@@ -48,7 +48,7 @@ export default async function AssessmentsPage({
             <p className="text-sm text-gray-500 mt-1">
               {filteredTopic
                 ? 'Showing assessment questions filtered to this topic only.'
-                : 'Manage questions and review attempt history. URS-ASM-001 to 006.'}
+                : 'Manage questions and review attempt history.'}
             </p>
           </div>
           <a

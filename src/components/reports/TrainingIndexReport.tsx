@@ -6,6 +6,7 @@ import type { AppRole } from '@/lib/types'
 import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { OrgFilterBar, EMPTY_ORG_FILTER, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 const STATUS_OPTIONS = [
   { value: 'COMPLETED',   label: 'Completed' },
@@ -157,7 +158,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
         <div>
           <h2 className="text-sm font-semibold text-gray-700">Training Index</h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            Per-person training record. Format QbD/QA/F/007-09 · URS-RPT-002
+            Per-person training record. Format QbD/QA/F/007-09
             {!isOrgWide && (
               <span
                 className="ml-2 px-1.5 py-0.5 rounded text-xs font-semibold"
@@ -308,8 +309,8 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
 
       {/* Index table */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading training index...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading training index" />
         </div>
       ) : entries.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

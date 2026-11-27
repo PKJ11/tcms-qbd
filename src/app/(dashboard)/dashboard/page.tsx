@@ -7,6 +7,8 @@ import {
   getReviewerStats,
 } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { Icon, type IconName } from '@/components/ui/Icon'
+import { getRespectiveTrainerIds } from '@/lib/flagged-persons'
 
 // ── Stat card ─────────────────────────────────────────────────────
 
@@ -44,7 +46,7 @@ function StatCard({
 function QuickLink({
   href, label, description, icon,
 }: {
-  href: string; label: string; description: string; icon: string
+  href: string; label: string; description: string; icon: IconName
 }) {
   return (
     <a
@@ -52,7 +54,7 @@ function QuickLink({
       className="flex items-start gap-3 p-4 rounded-xl border bg-white hover:shadow-sm transition-shadow"
       style={{ borderColor: '#e5e7eb' }}
     >
-      <div className="text-xl flex-shrink-0 mt-0.5">{icon}</div>
+      <div className="flex-shrink-0 mt-0.5" style={{ color: '#2d6a4f' }}><Icon name={icon} size={20} /></div>
       <div className="flex-1">
         <div className="text-sm font-semibold text-gray-900">{label}</div>
         <div className="text-xs text-gray-500 mt-0.5">{description}</div>
@@ -111,12 +113,12 @@ async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports 
         <div>
           <h2 className="text-sm font-semibold text-gray-700 mb-3">Quick actions</h2>
           <div className="flex flex-col gap-2">
-            <QuickLink href="/assignments/new"       label="Assign training"      description="Assign to a person or department"           icon="📋" />
-            <QuickLink href="/content/upload"        label="Upload material"       description="Add a new training document or video"       icon="📁" />
-            <QuickLink href="/qualifications/new"    label="New qualification"     description="Start an analyst qualification record"      icon="🏆" />
-            <QuickLink href="/refresher/new"         label="Trigger refresher"     description="Planned or deviation-triggered refresher"  icon="🔄" />
+            <QuickLink href="/assignments/new"       label="Assign training"      description="Assign to a person or department"           icon="clipboard" />
+            <QuickLink href="/content/upload"        label="Upload material"       description="Add a new training document or video"       icon="folder" />
+            <QuickLink href="/qualifications/new"    label="New qualification"     description="Start an analyst qualification record"      icon="award" />
+            <QuickLink href="/refresher/new"         label="Trigger refresher"     description="Planned or deviation-triggered refresher"  icon="refresh" />
             {canViewReports && (
-              <QuickLink href="/reports"             label="View reports"          description="Training matrix, overdue, qualification"   icon="📊" />
+              <QuickLink href="/reports"             label="View reports"          description="Training matrix, overdue, qualification"   icon="bar-chart" />
             )}
           </div>
         </div>
@@ -226,7 +228,7 @@ async function MyTrainingSection({ userId }: { userId: string }) {
             className="bg-white rounded-xl border p-6 text-center text-sm text-gray-400"
             style={{ borderColor: '#e5e7eb' }}
           >
-            ✅ You have no pending training right now
+            <span className="inline-flex items-center gap-2"><Icon name="check-circle" size={16} />You have no pending training right now</span>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -317,6 +319,73 @@ async function ReviewerDashboard() {
 
 // ── Main page ─────────────────────────────────────────────────────
 
+// ── My pending actions — what needs doing now, first on every dashboard ──
+
+async function PendingActions({ userId, isTrainer }: { userId: string; isTrainer: boolean }) {
+  const [trainings, overdue, signoffs, unread, flagged] = await Promise.all([
+    prisma.trainingAssignment.count({
+      where: { personId: userId, status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
+    }),
+    prisma.trainingAssignment.count({ where: { personId: userId, status: 'OVERDUE' } }),
+    prisma.signatoryEntry.count({
+      where: { assignedToId: userId, status: 'PENDING', qualification: { status: 'IN_PROGRESS' } },
+    }),
+    prisma.notification.count({ where: { personId: userId, channel: 'IN_APP', isRead: false } }),
+    isTrainer
+      ? prisma.person.findMany({ where: { flaggedForJobReassignment: true }, select: { id: true, flagTopicId: true } })
+      : Promise.resolve([] as { id: string; flagTopicId: string | null }[]),
+  ])
+
+  let escalations = 0
+  for (const f of flagged) {
+    if ((await getRespectiveTrainerIds(prisma, f.id, f.flagTopicId)).includes(userId)) escalations++
+  }
+
+  type PendingItem = { label: string; count: number; href: string; icon: IconName; tone: string; note?: string }
+  const all: PendingItem[] = [
+    { label: 'Trainings to complete', count: trainings, href: '/assignments', icon: 'clipboard',
+      tone: overdue > 0 ? '#dc2626' : '#1d4ed8', note: overdue > 0 ? `${overdue} overdue` : undefined },
+    { label: 'Qualification sign-offs waiting for you', count: signoffs, href: '/qualifications', icon: 'award', tone: '#7c3aed' },
+    ...(isTrainer
+      ? [{ label: 'Retraining escalations to review', count: escalations, href: '/escalations', icon: 'alert', tone: '#c2410c' } as PendingItem]
+      : []),
+    { label: 'Unread notifications', count: unread, href: '/notifications', icon: 'bell', tone: '#2d6a4f' },
+  ]
+  const items = all.filter((i) => i.count > 0)
+
+  return (
+    <section className="px-6 pt-5" aria-labelledby="pending-actions-title">
+      <h2 id="pending-actions-title" className="text-sm font-semibold text-gray-700 mb-3">My pending actions</h2>
+      {items.length === 0 ? (
+        <div className="bg-white rounded-xl border px-4 py-3 text-sm text-gray-500 inline-flex items-center gap-2" style={{ borderColor: '#e5e7eb' }}>
+          <Icon name="check-circle" size={16} className="text-green-700" /> You are all caught up — nothing needs your action.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {items.map((i) => (
+            <a
+              key={i.label}
+              href={i.href}
+              className="bg-white rounded-xl border p-4 flex items-center gap-3 hover:shadow-sm transition-shadow"
+              style={{ borderColor: '#e5e7eb' }}
+            >
+              <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: '#f3f4f6', color: i.tone }}>
+                <Icon name={i.icon} size={18} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-2xl font-bold leading-none" style={{ color: i.tone }}>{i.count}</span>
+                <span className="block text-xs text-gray-600 mt-1">{i.label}</span>
+                {i.note && <span className="block text-xs font-medium mt-0.5" style={{ color: '#dc2626' }}>{i.note}</span>}
+              </span>
+              <span className="text-gray-300" aria-hidden="true">→</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default async function DashboardPage() {
   const session = await getSession()
   if (!session) redirect('/login')
@@ -338,11 +407,12 @@ export default async function DashboardPage() {
           {user.department}
           {user.section ? ` · ${user.section}` : ''}
           {' · '}
-          {new Date().toLocaleDateString('en-IN', {
-            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-          })}
+          {new Date().toLocaleDateString('en-IN', { weekday: 'long' })}, {formatDate(new Date())}
         </p>
       </div>
+
+      {/* What needs doing now — first, for every role */}
+      <PendingActions userId={user.id} isTrainer={hasAnyRole(user, ['TRAINER'])} />
 
       {/* Everyone can attend training, regardless of role */}
       <MyTrainingSection userId={user.id} />

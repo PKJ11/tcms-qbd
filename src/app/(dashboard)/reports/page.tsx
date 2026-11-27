@@ -19,7 +19,7 @@ export default async function ReportsPage() {
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Organisation-wide reports. All exportable to CSV. URS-RPT-001 to 006.
+            Organisation-wide reports. All exportable to CSV.
           </p>
         </div>
 

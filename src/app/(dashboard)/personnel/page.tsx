@@ -21,7 +21,7 @@ export default async function PersonnelPage() {
               Manage Users
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              All staff in the organisation. URS-PER-001.
+              All staff in the organisation.
             </p>
           </div>
           {canCreate && (

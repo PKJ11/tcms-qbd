@@ -193,7 +193,7 @@ export function EditPersonForm({ person, departments }: Props) {
 
     if (!res.ok) {
       setLoading(false)
-      setError(data.message ?? 'Failed to update person.')
+      setError(data.message ?? 'Could not update person. Please try again.')
       return
     }
 

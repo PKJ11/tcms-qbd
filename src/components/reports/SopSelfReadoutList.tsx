@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Row {
   assignmentId: string
@@ -91,8 +92,8 @@ export function SopSelfReadoutList({ scope }: { scope: ReportScope }) {
       />
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading SOP self-readouts...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading SOP self-readouts" />
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

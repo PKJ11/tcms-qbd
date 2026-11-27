@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { JustificationModal } from '@/components/JustificationModal'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { useFeedback } from '@/components/ui/Feedback'
+import { SkeletonRows } from '@/components/ui/Skeleton'
+import { useTableControls, SortableTh, TablePagination } from '@/components/ui/TableControls'
 
 interface Assignment {
   id:          string
@@ -42,6 +45,7 @@ export function AllAssignmentsList({
   isManager: boolean
   canRevert?: boolean
 }) {
+  const { toast } = useFeedback()
   const [assignments,   setAssignments]   = useState<Assignment[]>([])
   const [loading,       setLoading]       = useState(true)
   const [statusFilter,  setStatusFilter]  = useState('')
@@ -79,7 +83,7 @@ export function AllAssignmentsList({
     if (!revertTarget) return
     setModalLoading(true)
 
-    await fetch(`/api/assignments/${revertTarget.id}`, {
+    const res = await fetch(`/api/assignments/${revertTarget.id}`, {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ action: 'revert', justification }),
@@ -87,6 +91,12 @@ export function AllAssignmentsList({
 
     setModalLoading(false)
     setRevertTarget(null)
+    if (res.ok) {
+      toast.success('Assignment reverted.')
+    } else {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.message ?? 'Could not revert the assignment. Please try again.')
+    }
     fetchAssignments()
   }
 
@@ -95,6 +105,16 @@ export function AllAssignmentsList({
     a.person.name.toLowerCase().includes(search.toLowerCase()) ||
     a.topic.name.toLowerCase().includes(search.toLowerCase())
   )
+
+  // Sorting / paging of the displayed rows (bulk revert still works on all filtered rows)
+  const table = useTableControls(filtered, {
+    person:     (a) => a.person.name,
+    topic:      (a) => a.topic.name,
+    trigger:    (a) => TRIGGER_LABELS[a.trigger] ?? a.trigger,
+    status:     (a) => STATUS_STYLES[a.status]?.label ?? a.status,
+    due:        (a) => new Date(a.dueDate).getTime(),
+    assignedBy: (a) => a.assignedBy.name,
+  })
 
   const eligibleFiltered = filtered.filter((a) => a.status === 'NOT_STARTED')
   const skippedCount     = filtered.length - eligibleFiltered.length
@@ -209,29 +229,37 @@ export function AllAssignmentsList({
         style={{ borderColor: '#e5e7eb' }}
       >
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-            Loading assignments...
+          <div className="p-4">
+            <SkeletonRows rows={4} label="Loading assignments" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex items-center justify-center py-16 text-sm text-gray-400">
+          <div className="flex flex-col items-center justify-center py-16 text-sm text-gray-400 text-center">
             No assignments found
+            <span className="block text-xs text-gray-400 mt-1 font-normal">Try a different search, status or topic filter.</span>
           </div>
         ) : (
-          <table className="w-full text-sm border-collapse">
+          <>
+          <div className="overflow-auto" style={{ maxHeight: '70vh' }}>
+          <table className="w-full text-sm border-collapse table-sticky">
             <thead>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                {['Person','Topic','Trigger','Status','Due date','Assigned by',''].map((h) => (
-                  <th
-                    key={h}
-                    className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide"
-                  >
-                    {h}
-                  </th>
+                {([
+                  ['Person', 'person'], ['Topic', 'topic'], ['Trigger', 'trigger'], ['Status', 'status'],
+                  ['Due date', 'due'], ['Assigned by', 'assignedBy'], ['', undefined],
+                ] as [string, string | undefined][]).map(([h, key], i) => (
+                  <SortableTh
+                    key={i}
+                    label={h}
+                    sortKey={key}
+                    activeKey={table.sortKey}
+                    dir={table.sortDir}
+                    onSort={table.toggleSort}
+                  />
                 ))}
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a) => {
+              {table.pageRows.map((a) => {
                 const statusStyle = STATUS_STYLES[a.status] ?? STATUS_STYLES.NOT_STARTED
                 return (
                   <tr
@@ -284,6 +312,13 @@ export function AllAssignmentsList({
               })}
             </tbody>
           </table>
+          </div>
+          <TablePagination
+            page={table.page} pageCount={table.pageCount}
+            from={table.from} to={table.to} total={table.total}
+            onPage={table.setPage} noun="assignments"
+          />
+          </>
         )}
       </div>
 

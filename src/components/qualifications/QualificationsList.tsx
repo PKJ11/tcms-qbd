@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { Icon } from '@/components/ui/Icon'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Signatory {
   id:           string
@@ -51,9 +53,14 @@ const SCOPE_TABS: { key: Scope; label: string; description: string }[] = [
 
 interface Props {
   canCreate: boolean
+  // false for Trainees: only their own / created / supervised / sign-off records
+  isOrgWide?: boolean
 }
 
-export function QualificationsList({ canCreate }: Props) {
+const ORG_WIDE_ONLY: Scope[] = ['all', 'reportees', 'team']
+
+export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
+  const scopeTabs = isOrgWide ? SCOPE_TABS : SCOPE_TABS.filter((t) => !ORG_WIDE_ONLY.includes(t.key))
   const router = useRouter()
   const [qualifications, setQualifications] = useState<Qualification[]>([])
   const [loading,      setLoading]      = useState(true)
@@ -92,7 +99,7 @@ export function QualificationsList({ canCreate }: Props) {
         className="flex flex-wrap gap-1 mb-3 bg-white rounded-xl border p-1"
         style={{ borderColor: '#e5e7eb' }}
       >
-        {SCOPE_TABS.map((s) => (
+        {scopeTabs.map((s) => (
           <button
             key={s.key}
             onClick={() => handleScopeChange(s.key)}
@@ -159,8 +166,8 @@ export function QualificationsList({ canCreate }: Props) {
 
       {/* List */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading qualifications...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading qualifications" />
         </div>
       ) : qualifications.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -169,6 +176,7 @@ export function QualificationsList({ canCreate }: Props) {
             <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/>
           </svg>
           <p className="text-sm text-gray-400">No qualification records found</p>
+          <p className="text-xs text-gray-400 mt-1">Try another tab or status filter.</p>
           {canCreate && (
             <a
               href="/qualifications/new"
@@ -244,7 +252,7 @@ export function QualificationsList({ canCreate }: Props) {
                           className="text-xs px-2 py-1 rounded-full font-medium"
                           style={{ background: '#f0fdf4', color: '#166534' }}
                         >
-                          🏆 {q.certificate.certNumber} · Issued {formatDate(q.certificate.issuedAt)}
+                          <Icon name="award" size={12} /> {q.certificate.certNumber} · Issued {formatDate(q.certificate.issuedAt)}
                         </span>
                       </div>
                     )}

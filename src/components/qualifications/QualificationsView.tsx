@@ -41,7 +41,7 @@ export function QualificationsView({
       </div>
 
       {tab === 'records' ? (
-        <QualificationsList canCreate={canCreate} />
+        <QualificationsList canCreate={canCreate} isOrgWide={isOrgWide} />
       ) : (
         <CompetencyMatrix
           isOrgWide={isOrgWide}

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { TrainingCalendarData } from '@/modules/reports'
+import { useFeedback } from '@/components/ui/Feedback'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -11,6 +13,7 @@ const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1, CURRENT_YEAR + 2]
 
 export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
+  const { confirm, toast } = useFeedback()
   const [year, setYear] = useState(CURRENT_YEAR)
   const [data, setData] = useState<TrainingCalendarData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -36,7 +39,7 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
       const params = new URLSearchParams({ year: String(year) })
       const res  = await fetch(`/api/reports/training-calendar?${params}`)
       const json = await res.json()
-      if (!res.ok) throw new Error(json.message ?? 'Failed to load calendar')
+      if (!res.ok) throw new Error(json.message ?? 'Could not load calendar. Please try again.')
       setData(json.data ?? null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load calendar')
@@ -72,7 +75,7 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
       })
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
-        throw new Error(json.message ?? 'Request failed')
+        throw new Error(json.message ?? 'The request could not be completed. Please try again.')
       }
       const json = await res.json()
       setSaveState('saved')
@@ -145,10 +148,17 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
   }
 
   async function deleteRow(rowId: string) {
-    if (!confirm('Remove this training from the calendar? Its ticks for every year will be cleared.')) return
+    const ok = await confirm({
+      title:        'Remove this training from the calendar?',
+      message:      'Its ticks for every year will be cleared.',
+      confirmLabel: 'Remove',
+      tone:         'danger',
+    })
+    if (!ok) return
     try {
       await post({ action: 'deleteRow', rowId })
       fetchCalendar()
+      toast.success('Training removed from the calendar.')
       if (pickerOpen) fetchAddable()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not remove training')
@@ -316,8 +326,8 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading calendar...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading calendar" />
         </div>
       ) : data ? (
         <div className="bg-white rounded-xl border overflow-x-auto" style={{ borderColor: '#e5e7eb' }}>

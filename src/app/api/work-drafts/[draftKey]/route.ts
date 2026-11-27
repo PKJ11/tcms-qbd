@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session?.user?.id) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const draft = await prisma.workDraft.findUnique({
@@ -47,7 +47,7 @@ export async function DELETE(
 ) {
   const session = await getSession()
   if (!session?.user?.id) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   await prisma.workDraft.deleteMany({

@@ -11,7 +11,7 @@ import { ForbiddenError } from '@/lib/errors'
 export async function GET() {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const [banks, topicsWithoutBank] = await Promise.all([
@@ -26,10 +26,10 @@ export async function POST(req: NextRequest) {
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
   if (!hasAnyRole(session.user, PERMISSIONS.AUTHOR_CONTENT)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const body = await req.json()

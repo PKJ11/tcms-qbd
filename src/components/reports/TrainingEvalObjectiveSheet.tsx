@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Topic { id: string; name: string }
 
@@ -90,8 +91,8 @@ export function TrainingEvalObjectiveSheet() {
           <p className="text-sm text-gray-400">Select a topic to preview its objective questions</p>
         </div>
       ) : loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading questions...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading questions" />
         </div>
       ) : !data ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

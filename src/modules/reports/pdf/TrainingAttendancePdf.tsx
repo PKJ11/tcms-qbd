@@ -54,7 +54,7 @@ export function TrainingAttendancePdf({
           <PdfTable columns={COLUMNS} rows={tableRows} />
         )}
 
-        <PdfFooter printedByName={printedByName} formatNo={FORMAT_NO} />
+        <PdfFooter showPageNumber printedByName={printedByName} formatNo={FORMAT_NO} />
       </Page>
     </Document>
   )

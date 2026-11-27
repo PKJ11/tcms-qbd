@@ -37,7 +37,7 @@ export default async function NewQualificationPage() {
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             Record that an analyst has performed a technique and is being assessed
-            for competency. URS-SQF-001.
+            for competency.
           </p>
         </div>
 

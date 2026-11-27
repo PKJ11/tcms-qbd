@@ -25,7 +25,7 @@ export default async function TechniquesPage() {
           </a>
           <h1 className="text-2xl font-bold text-gray-900">Analytical Techniques</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Master list of techniques analysts can be qualified on. URS-SQF-005.
+            Master list of techniques analysts can be qualified on.
           </p>
         </div>
 

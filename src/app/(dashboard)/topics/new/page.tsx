@@ -37,7 +37,7 @@ export default async function NewTopicPage({
           </a>
           <h1 className="text-2xl font-bold text-gray-900">Add training topic</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Topics are mapped to departments and drive induction training. URS-TOP-002.
+            Topics are mapped to departments and drive induction training.
           </p>
         </div>
 

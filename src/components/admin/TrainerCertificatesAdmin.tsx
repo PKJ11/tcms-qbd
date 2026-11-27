@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { JustificationModal } from '@/components/JustificationModal'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Person {
   id:          string
@@ -64,7 +65,7 @@ export function TrainerCertificatesAdmin() {
     setActionLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to issue certificate')
+      setError(data.message ?? 'Could not issue certificate. Please try again.')
       return
     }
 
@@ -186,7 +187,7 @@ export function TrainerCertificatesAdmin() {
 
       {/* Active certificates */}
       {loading ? (
-        <p className="text-sm text-gray-400">Loading...</p>
+        <SkeletonRows rows={3} label="Loading" />
       ) : activeCerts.length === 0 ? (
         <p className="text-sm text-gray-400 mb-4">No active trainer certificates.</p>
       ) : (
@@ -263,7 +264,7 @@ export function TrainerCertificatesAdmin() {
       {/* Revoke modal */}
       {revokeTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4"
           style={{ background: 'rgba(0,0,0,0.4)' }}
         >
           <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border p-6" style={{ borderColor: '#e5e7eb' }}>

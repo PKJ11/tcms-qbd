@@ -9,6 +9,7 @@ import { isInTeam, REPORT_OVERSIGHT_ROLES } from '@/lib/subordinates'
 import { prisma }        from '@/lib/prisma'
 import { TrainingIndexPdf } from '@/modules/reports/pdf/TrainingIndexPdf'
 import { renderReportPdf }  from '@/modules/reports/pdf/render'
+import { formatDate } from '@/lib/utils'
 
 export async function GET(
   req: NextRequest,
@@ -16,7 +17,7 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const isOversight = hasAnyRole(session.user, REPORT_OVERSIGHT_ROLES)
@@ -25,7 +26,7 @@ export async function GET(
 
   // Non-oversight users can only view their own index or someone in their reporting chain
   if (!isOversight && !isSelf && !isOwnTeam) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const { searchParams } = new URL(req.url)
@@ -41,9 +42,9 @@ export async function GET(
       e.topicName,
       e.trigger,
       e.status,
-      e.assignedAt.toLocaleDateString('en-IN'),
-      e.dueDate.toLocaleDateString('en-IN'),
-      e.completedAt?.toLocaleDateString('en-IN') ?? '',
+      formatDate(e.assignedAt),
+      formatDate(e.dueDate),
+      (e.completedAt ? formatDate(e.completedAt) : ''),
       e.score?.toString() ?? '',
       e.outcome           ?? '',
       e.assignedBy,

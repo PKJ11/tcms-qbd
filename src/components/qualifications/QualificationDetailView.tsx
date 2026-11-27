@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { JustificationModal } from '@/components/JustificationModal'
 import { ApprovalSignModal }  from './ApprovalSignModal'
+import { Icon, type IconName } from '@/components/ui/Icon'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Signatory {
   id:            string
@@ -59,9 +61,11 @@ const STEP_LABELS: Record<string, string> = {
   QA_TRAINER: 'QA department Trainer final approval',
 }
 
-const FILE_ICONS: Record<string, string> = {
-  pdf: '📄', jpg: '🖼️', jpeg: '🖼️', png: '🖼️',
+const FILE_ICONS: Record<string, IconName> = {
+  pdf: 'file-text', jpg: 'image', jpeg: 'image', png: 'image', mp4: 'video', mov: 'video', webm: 'video',
 }
+
+const VIDEO_EXT = /\.(mp4|mov|webm)$/i
 
 interface Props {
   qualificationId: string
@@ -93,7 +97,7 @@ function Toast({ message, type, onClose }: {
       }}
     >
       <span className="text-sm font-medium">{message}</span>
-      <button onClick={onClose} className="ml-auto opacity-60 hover:opacity-100">
+      <button onClick={onClose} aria-label="Dismiss message" className="ml-auto opacity-60 hover:opacity-100">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <line x1="18" y1="6" x2="6" y2="18"/>
           <line x1="6" y1="6" x2="18" y2="18"/>
@@ -179,7 +183,7 @@ export function QualificationDetailView({
     setAssigningQc(false)
 
     if (!res.ok) {
-      showToast(data.message ?? 'Failed to assign approver', 'error')
+      showToast(data.message ?? 'Could not assign approver. Please try again.', 'error')
       return
     }
 
@@ -244,7 +248,7 @@ export function QualificationDetailView({
     }
 
     setShowSignModal(false)
-    showToast(data.fullyApproved ? '🏆 Qualification fully approved! Certificate generated.' : '✓ Step signed successfully')
+    showToast(data.fullyApproved ? 'Qualification fully approved. Certificate generated.' : 'Step signed successfully')
     fetchQual()
   }
 
@@ -272,8 +276,8 @@ export function QualificationDetailView({
 
   if (loading || !qual) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-        Loading qualification record...
+      <div className="p-4">
+        <SkeletonRows rows={4} label="Loading qualification record" />
       </div>
     )
   }
@@ -306,23 +310,39 @@ export function QualificationDetailView({
           {qual.certificate && (
             <div className="mt-2">
               <span className="text-xs px-2 py-1 rounded-full font-medium" style={{ background: '#f0fdf4', color: '#166534' }}>
-                🏆 {qual.certificate.certNumber} · Issued {formatDate(qual.certificate.issuedAt)}
+                <Icon name="award" size={12} /> {qual.certificate.certNumber} · Issued {formatDate(qual.certificate.issuedAt)}
               </span>
             </div>
           )}
         </div>
-        <button
-          onClick={() => window.open(`/api/qualifications/${qualificationId}?format=pdf`, '_blank')}
-          className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2 flex-shrink-0"
-          style={{ borderColor: '#e5e7eb', color: '#374151' }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Export PDF
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {qual.status === 'APPROVED' && qual.certificate && (
+            <button
+              onClick={() => window.open(`/api/qualifications/${qualificationId}/certificate`, '_blank')}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-white flex items-center gap-2"
+              style={{ background: '#2d6a4f' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="6 9 6 2 18 2 18 9"/>
+                <path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/>
+                <rect x="6" y="14" width="12" height="8"/>
+              </svg>
+              Print certificate
+            </button>
+          )}
+          <button
+            onClick={() => window.open(`/api/qualifications/${qualificationId}?format=pdf`, '_blank')}
+            className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2"
+            style={{ borderColor: '#e5e7eb', color: '#374151' }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Export PDF
+          </button>
+        </div>
       </div>
 
       {/* Step 1 — Evidence documents */}
@@ -331,7 +351,7 @@ export function QualificationDetailView({
         <p className="text-xs text-gray-500 mb-4">Uploaded by the QA department (Trainer/Trainee).</p>
 
         {loadingDocs ? (
-          <p className="text-xs text-gray-400 mb-3">Loading documents...</p>
+          <SkeletonRows rows={3} label="Loading documents" />
         ) : docs.length === 0 ? (
           <p className="text-xs text-gray-400 mb-3">No evidence documents uploaded yet.</p>
         ) : (
@@ -344,7 +364,7 @@ export function QualificationDetailView({
                 onClick={() => handleView(doc.id, doc.fileName)}
                 title={`Click to view — ${doc.description}`}
               >
-                <span className="text-base flex-shrink-0">{FILE_ICONS[doc.fileType] ?? '📎'}</span>
+                <span className="flex-shrink-0 text-gray-500"><Icon name={FILE_ICONS[doc.fileType] ?? 'paperclip'} size={16} /></span>
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-medium text-gray-800 truncate" title={doc.fileName}>{doc.fileName}</div>
                   <div className="text-xs text-gray-400 truncate" title={doc.description}>{doc.description}</div>
@@ -370,7 +390,7 @@ export function QualificationDetailView({
               <input
                 id="detail-file-input"
                 type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
+                accept=".pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="text-xs text-gray-500 flex-1"
               />
@@ -383,7 +403,7 @@ export function QualificationDetailView({
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
             </div>
-            <p className="text-xs text-gray-400">Accepted: PDF, JPG, PNG · Max 20MB</p>
+            <p className="text-xs text-gray-400">Accepted: PDF, JPG, PNG, video (MP4, MOV, WEBM) · Max 100MB</p>
           </div>
         )}
 
@@ -529,6 +549,10 @@ export function QualificationDetailView({
             <div className="w-full h-full">
               {viewingName.toLowerCase().endsWith('.pdf') ? (
                 <iframe src={viewingUrl} className="w-full" style={{ height: 'calc(85vh - 52px)' }} title={viewingName} />
+              ) : VIDEO_EXT.test(viewingName) ? (
+                <div className="flex items-center justify-center h-full p-8">
+                  <video src={viewingUrl} controls className="max-w-full max-h-full rounded-lg" />
+                </div>
               ) : (
                 <div className="flex items-center justify-center h-full p-8">
                   <img src={viewingUrl} alt={viewingName} className="max-w-full max-h-full object-contain rounded-lg" />

@@ -19,7 +19,7 @@ export default async function RefresherPage() {
               Refresher Training
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              Planned and deviation/incident-triggered refresher training. URS-RFR-001 to 003.
+              Planned and deviation/incident-triggered refresher training.
             </p>
           </div>
           {canTrigger && (

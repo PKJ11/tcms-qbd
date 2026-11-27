@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
 
   if (!session) {
     return NextResponse.json(
-      { message: 'Unauthorised' },
+      { message: 'Your session has expired. Please sign in again.' },
       { status: 401 }
     )
   }

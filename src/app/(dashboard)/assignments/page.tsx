@@ -32,7 +32,7 @@ export default async function AssignmentsPage() {
               {hasSubordinates
                 ? `Your training, and ${isOrgWide ? 'organisation-wide monitoring' : 'your direct reports'}.`
                 : 'Your assigned trainings and progress.'}
-              {' '}URS-TNA-001 to 005.
+              
             </p>
           </div>
           {canAssign && (

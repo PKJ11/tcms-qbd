@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
 import { STRUCTURE_DELETE_BLOCKED_MESSAGE } from '@/modules/organization/constants'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Section    { id: string; name: string; code: string }
 interface Unit       { id: string; name: string; code: string; sections: Section[] }
@@ -20,6 +21,7 @@ type PendingAction =
   | null
 
 export function OrganizationManager({ departments }: Props) {
+  const { toast } = useFeedback()
   const router = useRouter()
 
   const [selectedDeptId, setSelectedDeptId] = useState('')
@@ -105,6 +107,7 @@ export function OrganizationManager({ departments }: Props) {
       return
     }
 
+    toast.success('Organization structure updated.')
     if (kind === 'add-department') setDeptForm({ name: '' })
     if (kind === 'add-unit')       setUnitForm({ name: '' })
     if (kind === 'add-section')    setSectionForm({ name: '' })

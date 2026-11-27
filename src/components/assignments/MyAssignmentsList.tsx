@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
+import { Icon } from '@/components/ui/Icon'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Material {
   id:             string
@@ -143,8 +145,8 @@ export function MyAssignmentsList() {
 
       {/* Assignment list */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading your training...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading your training" />
         </div>
       ) : filteredAssignments.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -225,11 +227,11 @@ export function MyAssignmentsList() {
                     style={{ background: '#fff7ed', borderColor: '#fed7aa', color: '#92400e' }}
                   >
                     <div className="font-semibold mb-0.5">
-                      ⚠️ Training under coordinator review
+                      <span className="inline-flex items-center gap-1.5"><Icon name="alert" size={14} />Training under Trainer review</span>
                     </div>
                     <div>
                       You have been unable to achieve competency on this topic after the
-                      maximum number of retraining cycles. Your Training Coordinator has
+                      maximum number of retraining cycles. Your Trainer has
                       been notified and will contact you regarding next steps.
                       Please speak with your manager in the meantime.
                     </div>

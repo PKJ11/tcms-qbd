@@ -169,7 +169,7 @@ export function QuestionBankDetail({ bankId, topicId }: { bankId: string; topicI
     const data = await res.json()
     setLoading(false)
     if (!res.ok) {
-      setLoadError(data.message ?? 'Failed to load questions')
+      setLoadError(data.message ?? 'Could not load questions. Please try again.')
       return
     }
     setItems(data.workingSet.items)
@@ -209,7 +209,7 @@ export function QuestionBankDetail({ bankId, topicId }: { bankId: string; topicI
     setAddLoading(false)
 
     if (!res.ok) {
-      setAddError(data.message ?? 'Failed to add question')
+      setAddError(data.message ?? 'Could not add question. Please try again.')
       return
     }
 
@@ -261,7 +261,7 @@ export function QuestionBankDetail({ bankId, topicId }: { bankId: string; topicI
     setSaveLoading(false)
 
     if (!res.ok) {
-      setSaveError(data.message ?? 'Failed to save version')
+      setSaveError(data.message ?? 'Could not save version. Please try again.')
       return
     }
 
@@ -303,7 +303,7 @@ export function QuestionBankDetail({ bankId, topicId }: { bankId: string; topicI
     setEditLoading(false)
 
     if (!res.ok) {
-      setEditError(data.message ?? 'Failed to save changes')
+      setEditError(data.message ?? 'Could not save changes. Please try again.')
       return
     }
 

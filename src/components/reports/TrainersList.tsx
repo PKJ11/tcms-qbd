@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Trainer {
   id:          string
@@ -88,8 +89,8 @@ export function TrainersList() {
       />
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading trainers...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading trainers" />
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

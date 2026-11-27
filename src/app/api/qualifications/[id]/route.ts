@@ -7,6 +7,7 @@ import {
   isAssignedApproverForNextStep,
 } from '@/modules/qualification'
 import { canManageQualifications } from '@/lib/permissions'
+import { canViewQualificationRecord } from '@/lib/qualification-access'
 import { formatDate } from '@/lib/utils'
 import { QualificationRecordPdf } from '@/modules/reports/pdf/QualificationRecordPdf'
 import { renderReportPdf } from '@/modules/reports/pdf/render'
@@ -17,12 +18,15 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const qualification = await getQualificationById(params.id)
   if (!qualification) {
     return NextResponse.json({ message: 'Not found' }, { status: 404 })
+  }
+  if (!canViewQualificationRecord(session.user, qualification)) {
+    return NextResponse.json({ message: 'You do not have access to this qualification record' }, { status: 403 })
   }
 
   const format = req.nextUrl.searchParams.get('format')
@@ -52,7 +56,7 @@ export async function PATCH(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const body = await req.json()
@@ -86,7 +90,7 @@ export async function PATCH(
         !canManageQualifications(session.user) &&
         !(await isAssignedApproverForNextStep(params.id, session.user.id))
       ) {
-        return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+        return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
       }
       await rejectQualification(params.id, justification, session.user.id)
       return NextResponse.json({ message: 'Qualification rejected' })

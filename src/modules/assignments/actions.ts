@@ -7,6 +7,7 @@ import type { CreateAssignmentInput } from './types'
 import { syncRefresherCompletion } from '@/modules/refresher'
 import { resolveVersionPins, pinAssignmentMaterialVersions } from './version-pins'
 import { scanAndNotifyOverdue } from '@/modules/notifications'
+import { formatDate } from '@/lib/utils'
 
 // ── Shared select ─────────────────────────────────────────────────
 
@@ -311,7 +312,7 @@ export async function createAssignments(
       type:     'ASSIGNMENT' as const,
       channel:  'IN_APP'      as const,
       title:    'New training assigned',
-      message:  `You have been assigned "${topic.name}" training. Due by ${new Date(input.dueDate).toLocaleDateString('en-IN')}.`,
+      message:  `You have been assigned "${topic.name}" training. Due by ${formatDate(input.dueDate)}.`,
     })),
   })
 
@@ -560,7 +561,7 @@ export async function autoAssignTopicGroupInduction(
       type:    'ASSIGNMENT' as const,
       channel: 'IN_APP'      as const,
       title:   'Induction training assigned',
-      message: `"${t.name}" has been assigned as part of your department's induction topic group. Due ${dueDate.toLocaleDateString('en-IN')}.`,
+      message: `"${t.name}" has been assigned as part of your department's induction topic group. Due ${formatDate(dueDate)}.`,
     })),
   })
 

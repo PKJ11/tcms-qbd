@@ -13,7 +13,7 @@ const CAN_VIEW_ALL_ORGS = ['ADMINISTRATOR', 'TRAINER', 'GUEST_TRAINER', 'VIEWER'
 export async function GET(req: NextRequest) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const { searchParams } = new URL(req.url)
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   // Trainings THIS trainer personally assigned, regardless of who they went to
   if (view === 'assigned-by-me') {
     if (!hasAnyRole(session.user, PERMISSIONS.ASSIGN_TRAINING)) {
-      return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
     }
     const assignments = await getAssignments({
       assignedById: session.user.id,
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
   const hasSubordinates = await personHasSubordinates(session.user.id)
 
   if (!hasSubordinates) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const assignments = await getAssignments({
@@ -79,11 +79,11 @@ export async function POST(req: NextRequest) {
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   if (!hasAnyRole(session.user, PERMISSIONS.ASSIGN_TRAINING)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const body = await req.json()

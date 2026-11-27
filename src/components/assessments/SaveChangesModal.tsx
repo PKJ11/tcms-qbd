@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 
 interface Diff {
   added:    number
@@ -21,6 +22,7 @@ interface Props {
 export function SaveChangesModal({
   isOpen, diff, onSave, onCancel, loading = false, error = null,
 }: Props) {
+  useEscapeKey(onCancel, isOpen && !loading)
   const [justification, setJustification] = useState('')
 
   if (!isOpen) return null
@@ -42,7 +44,7 @@ export function SaveChangesModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4"
       style={{ background: 'rgba(0,0,0,0.4)' }}
       onClick={(e) => { if (e.target === e.currentTarget) handleClose() }}
     >
@@ -83,7 +85,7 @@ export function SaveChangesModal({
               style={inputStyle}
               autoFocus
             />
-            <p className="text-xs text-gray-400 mt-1">Minimum 10 characters — permanently recorded in the audit trail.</p>
+            <p className="text-xs text-gray-400 mt-1">Minimum 10 characters – recorded in the audit trail.</p>
           </div>
 
           {error && (

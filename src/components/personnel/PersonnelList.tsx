@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { ROLE_LABELS } from '@/lib/permissions'
 import type { AppRole } from '@/lib/types'
+import { SkeletonRows } from '@/components/ui/Skeleton'
+import { useTableControls, SortableTh, TablePagination } from '@/components/ui/TableControls'
 
 interface Person {
   id:          string
@@ -55,6 +57,16 @@ export function PersonnelList({
   }, [search, roleFilter, statusFilter, sectionId])
 
   useEffect(() => { fetchPersons() }, [fetchPersons])
+
+  const table = useTableControls(persons, {
+    employeeId: (p) => p.employeeId,
+    name:       (p) => p.name,
+    dept:       (p) => p.department?.name,
+    unit:       (p) => p.unit?.name,
+    status:     (p) => (p.isActive ? 'Active' : 'Disabled'),
+    createdBy:  (p) => p.createdBy?.name,
+    createdOn:  (p) => (p.createdAt ? new Date(p.createdAt).getTime() : null),
+  })
 
   return (
     <>
@@ -118,8 +130,8 @@ export function PersonnelList({
         style={{ borderColor: '#e5e7eb' }}
       >
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-            Loading personnel...
+          <div className="p-4">
+            <SkeletonRows rows={4} label="Loading personnel" />
           </div>
         ) : persons.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -129,6 +141,7 @@ export function PersonnelList({
               <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
             </svg>
             <p className="text-sm text-gray-400">No personnel found</p>
+            <p className="text-xs text-gray-400 mt-1">Try a different name or Employee ID, or clear the filters.</p>
             {canCreate && (
               <a
                 href="/personnel/new"
@@ -140,22 +153,29 @@ export function PersonnelList({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm border-collapse">
+          <>
+          <div className="overflow-auto" style={{ maxHeight: '70vh' }}>
+          <table className="w-full text-sm border-collapse table-sticky">
             <thead>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                {['', 'SN.', 'EMP ID', 'Full Name', 'Dept', 'Unit', 'Status', 'Created By', 'Created On'].map((h, i) => (
-                  <th
+                {([
+                  ['', undefined], ['SN.', undefined], ['EMP ID', 'employeeId'], ['Full Name', 'name'],
+                  ['Dept', 'dept'], ['Unit', 'unit'], ['Status', 'status'], ['Created By', 'createdBy'],
+                  ['Created On', 'createdOn'],
+                ] as [string, string | undefined][]).map(([h, key], i) => (
+                  <SortableTh
                     key={i}
-                    className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap"
-                  >
-                    {h}
-                  </th>
+                    label={h}
+                    sortKey={key}
+                    activeKey={table.sortKey}
+                    dir={table.sortDir}
+                    onSort={table.toggleSort}
+                  />
                 ))}
               </tr>
             </thead>
             <tbody>
-              {persons.map((p, idx) => (
+              {table.pageRows.map((p, idx) => (
                 <tr
                   key={p.id}
                   style={{ borderBottom: '1px solid #f3f4f6' }}
@@ -185,7 +205,7 @@ export function PersonnelList({
                   </td>
 
                   {/* SN. */}
-                  <td className="px-4 py-3 text-gray-500">{idx + 1}</td>
+                  <td className="px-4 py-3 text-gray-500">{table.offset + idx + 1}</td>
 
                   {/* EMP ID */}
                   <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{p.employeeId}</td>
@@ -229,6 +249,12 @@ export function PersonnelList({
             </tbody>
           </table>
           </div>
+          <TablePagination
+            page={table.page} pageCount={table.pageCount}
+            from={table.from} to={table.to} total={table.total}
+            onPage={table.setPage} noun="users"
+          />
+          </>
         )}
       </div>
     </>

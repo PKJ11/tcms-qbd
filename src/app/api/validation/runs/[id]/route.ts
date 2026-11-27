@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   const session = await getSession()
-  if (!session) return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+  if (!session) return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
 
   const run = await getValidationRunDetail(params.id)
   if (!run) return NextResponse.json({ message: 'Not found' }, { status: 404 })
@@ -20,7 +20,7 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   const session = await getSession()
-  if (!session) return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+  if (!session) return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
 
   const { notes } = await req.json()
 

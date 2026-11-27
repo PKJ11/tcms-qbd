@@ -33,7 +33,7 @@ export default async function ValidationPage() {
           <p className="text-sm text-gray-500 mt-1">
             Computer System Validation per GAMP 5 lifecycle.
             IQ / OQ / PQ test execution, RTM, and validation evidence.
-            URS-VAL-001 to 004.
+
           </p>
         </div>
         <ValidationHub />

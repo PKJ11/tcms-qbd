@@ -5,6 +5,8 @@ import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
+import { useTableControls, SortableTh, TablePagination } from '@/components/ui/TableControls'
 
 interface OverdueRow {
   person: {
@@ -50,13 +52,23 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
     dateValues: { assigned: row.assignment.assignedAt, due: row.assignment.dueDate },
   })), [rows, filters])
 
+  const table = useTableControls(filteredRows, {
+    person:     (r) => r.person.name,
+    department: (r) => r.person.department,
+    topic:      (r) => r.assignment.topicName,
+    trigger:    (r) => r.assignment.trigger,
+    due:        (r) => new Date(r.assignment.dueDate).getTime(),
+    days:       (r) => r.assignment.daysOverdue,
+    manager:    (r) => r.person.manager,
+  })
+
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="text-sm font-semibold text-gray-700">Overdue Training Report</h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            {filteredRows.length} overdue assignment{filteredRows.length !== 1 ? 's' : ''} · URS-RPT-003
+            {filteredRows.length} overdue assignment{filteredRows.length !== 1 ? 's' : ''}
             {!isOrgWide && (
               <span
                 className="ml-2 px-1.5 py-0.5 rounded text-xs font-semibold"
@@ -100,8 +112,8 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading overdue report...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading overdue report" />
         </div>
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2">
@@ -121,22 +133,29 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
           className="bg-white rounded-xl border overflow-hidden"
           style={{ borderColor: '#e5e7eb' }}
         >
-          <table className="w-full text-sm border-collapse">
+          <>
+          <div className="overflow-auto" style={{ maxHeight: '70vh' }}>
+          <table className="w-full text-sm border-collapse table-sticky">
             <thead>
               <tr style={{ background: '#fef2f2', borderBottom: '1px solid #fecaca' }}>
-                {['Person', 'Department', 'Topic', 'Trigger', 'Due date', 'Days overdue', 'Manager'].map((h) => (
-                  <th
+                {([
+                  ['Person', 'person'], ['Department', 'department'], ['Topic', 'topic'], ['Trigger', 'trigger'],
+                  ['Due date', 'due'], ['Days overdue', 'days'], ['Manager', 'manager'],
+                ] as [string, string][]).map(([h, key]) => (
+                  <SortableTh
                     key={h}
-                    className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide"
-                    style={{ color: '#dc2626' }}
-                  >
-                    {h}
-                  </th>
+                    label={h}
+                    sortKey={key}
+                    activeKey={table.sortKey}
+                    dir={table.sortDir}
+                    onSort={table.toggleSort}
+                    style={{ color: '#dc2626', background: '#fef2f2' }}
+                  />
                 ))}
               </tr>
             </thead>
             <tbody>
-              {filteredRows.map((row, i) => (
+              {table.pageRows.map((row, i) => (
                 <tr
                   key={i}
                   style={{ borderBottom: '1px solid #f3f4f6' }}
@@ -178,6 +197,13 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
               ))}
             </tbody>
           </table>
+          </div>
+          <TablePagination
+            page={table.page} pageCount={table.pageCount}
+            from={table.from} to={table.to} total={table.total}
+            onPage={table.setPage} noun="overdue assignments"
+          />
+          </>
         </div>
       )}
     </div>

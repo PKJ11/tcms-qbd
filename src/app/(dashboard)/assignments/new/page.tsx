@@ -34,7 +34,7 @@ export default async function NewAssignmentPage({
           </a>
           <h1 className="text-2xl font-bold text-gray-900">Assign training</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Assign to an entire department in one action, or individually. URS-TNA-003 to 005.
+            Assign to an entire department in one action, or individually.
           </p>
         </div>
 

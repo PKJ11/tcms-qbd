@@ -1,7 +1,6 @@
 import { getSession } from '@/lib/auth'
 import { redirect }   from 'next/navigation'
 import { TrainerCertificatesAdmin } from '@/components/admin/TrainerCertificatesAdmin'
-import { FlaggedPersonsAdmin }      from '@/components/admin/FlaggedPersonsAdmin'
 import { OverdueScanAdmin }         from '@/components/admin/OverdueScanAdmin'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 
@@ -42,7 +41,7 @@ export default async function AdminPage() {
                 Validation Dashboard — GAMP 5
               </div>
               <div className="text-xs text-gray-500 mt-0.5">
-                RTM, IQ/OQ/PQ execution, test evidence, validation reports. URS-VAL-001 to 004.
+                RTM, IQ/OQ/PQ execution, test evidence, validation reports.
               </div>
             </div>
           </div>
@@ -85,7 +84,6 @@ export default async function AdminPage() {
 
         <div className="flex flex-col gap-6">
           <TrainerCertificatesAdmin />
-          <FlaggedPersonsAdmin />
           <OverdueScanAdmin />
         </div>
       </div>

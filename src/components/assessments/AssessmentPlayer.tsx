@@ -51,7 +51,7 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.message ?? 'Failed to start assessment')
+        setError(data.message ?? 'Could not start assessment. Please try again.')
         setLoading(false)
         return
       }
@@ -155,7 +155,7 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
             className="text-sm px-4 py-3 rounded-lg mb-6 text-left"
             style={{ background: '#fef2f2', color: '#991b1b' }}
           >
-            Maximum attempts exceeded — you have used all {result.maxAttempts} attempts. Your Trainer has been notified and will review whether retraining is assigned. Please contact your Training Coordinator.
+            Maximum attempts exceeded — you have used all {result.maxAttempts} attempts. Your Trainer has been notified and will review whether retraining is assigned. Please contact your Trainer.
           </div>
         )}
 

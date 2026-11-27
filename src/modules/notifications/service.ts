@@ -1,6 +1,7 @@
 import { prisma }      from '@/lib/prisma'
 import { sendEmail }   from '@/lib/email'
 import type { SendNotificationInput, NotificationType } from './types'
+import { formatDate } from '@/lib/utils'
 
 // ── Email templates per notification type ─────────────────────────
 
@@ -267,6 +268,7 @@ export async function scanAndNotifyOverdue(): Promise<{
         type:     'DUE_SOON',
         channel:  'IN_APP',
         title:    'Training due soon',
+        link:     `/assignments/${assignment.id}`,
         message:  `"${assignment.topic.name}" is due in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}. Please complete it before the deadline.`,
       },
     })
@@ -312,7 +314,7 @@ export async function scanAndNotifyOverdue(): Promise<{
   for (const assignment of overdueAssignments) {
     if (await alreadyNotifiedToday(assignment.personId, assignment.topic.name)) continue
 
-    const dueDateStr = assignment.dueDate.toLocaleDateString('en-IN')
+    const dueDateStr = formatDate(assignment.dueDate)
 
     await prisma.notification.create({
       data: {
@@ -320,6 +322,7 @@ export async function scanAndNotifyOverdue(): Promise<{
         type:     'OVERDUE',
         channel:  'IN_APP',
         title:    'Training overdue',
+        link:     `/assignments/${assignment.id}`,
         message:  `"${assignment.topic.name}" was due on ${dueDateStr} and has not been completed. Please complete it immediately.`,
       },
     })
@@ -333,6 +336,7 @@ export async function scanAndNotifyOverdue(): Promise<{
           type:     'OVERDUE',
           channel:  'IN_APP',
           title:    'A training you assigned is overdue',
+          link:     `/assignments/${assignment.id}`,
           message:  `${assignment.person.name} (${assignment.person.employeeId}) has not completed "${assignment.topic.name}", due ${dueDateStr}.`,
         },
       })
@@ -346,6 +350,7 @@ export async function scanAndNotifyOverdue(): Promise<{
           type:     'OVERDUE',
           channel:  'IN_APP',
           title:    'Your team member has an overdue training',
+          link:     `/assignments/${assignment.id}`,
           message:  `${assignment.person.name} (${assignment.person.employeeId}) has not completed "${assignment.topic.name}", due ${dueDateStr}.`,
         },
       })

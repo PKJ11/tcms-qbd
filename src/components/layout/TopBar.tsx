@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { NAV_ITEMS }   from '@/lib/navigation'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import type { TCMSUser } from '@/lib/types'
+import { ROLE_LABELS } from '@/lib/permissions'
 
 interface Props {
   user: Partial<TCMSUser> & { name: string }
@@ -124,6 +125,8 @@ function UserMenu({ user }: Props) {
       : user.department
     : null
 
+  const roleLabel = (user.roles ?? []).map((r) => ROLE_LABELS[r] ?? r).join(', ')
+
   const rows: Array<[string, string | null | undefined]> = [
     ['Employee ID', user.employeeId],
     ['Email',       user.email],
@@ -156,7 +159,13 @@ function UserMenu({ user }: Props) {
         >
           {initials}
         </span>
-        {user.name}
+        <span>{user.name}</span>
+        {/* Signed-in role and department, always visible (who is working right now) */}
+        {(roleLabel || user.departmentCode) && (
+          <span className="hidden sm:inline font-normal" style={{ color: '#15803d' }}>
+            · {[roleLabel, user.departmentCode].filter(Boolean).join(' · ')}
+          </span>
+        )}
         <svg
           width="12" height="12" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" strokeWidth="2.5"

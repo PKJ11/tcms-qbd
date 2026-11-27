@@ -428,6 +428,7 @@ export async function assignSignatory(
         type:     'ASSIGNMENT',
         channel:  'IN_APP',
         title:    'Qualification sign-off requested',
+        link:     `/qualifications/${qualificationId}`,
         message:  `You have been selected to give QC sign-off for ${qual.person.name}'s qualification on "${qual.technique.name}".`,
       },
     })
@@ -565,6 +566,7 @@ export async function signQualification(
           type:     'ASSIGNMENT',
           channel:  'IN_APP',
           title:    'Qualification approved',
+          link:     `/qualifications/${qualificationId}`,
           message:  `You are now qualified on "${qual.technique.name}". Certificate issued.`,
         },
       })
@@ -587,6 +589,7 @@ export async function signQualification(
             type:     'ASSIGNMENT',
             channel:  'IN_APP',
             title:    'Qualification sign-off requested',
+            link:     `/qualifications/${qualificationId}`,
             message:  `You have been selected to give final QA approval for ${qual.person.name}'s qualification on "${qual.technique.name}".`,
           },
         })
@@ -670,7 +673,8 @@ export async function rejectQualification(
         type:     'FAILED',
         channel:  'IN_APP',
         title:    'Qualification not approved',
-        message:  `Your qualification for "${qual.technique.name}" was not approved. Please speak with your Training Coordinator.`,
+        link:     `/qualifications/${qualificationId}`,
+        message:  `Your qualification for "${qual.technique.name}" was not approved. Please speak with your Trainer.`,
       },
     })
   })
@@ -708,15 +712,15 @@ export async function uploadScannedDocument(
   }
 
   // Validate file type
-  const allowed = ['pdf', 'jpg', 'jpeg', 'png']
+  const allowed = ['pdf', 'jpg', 'jpeg', 'png', 'mp4', 'mov', 'webm']
   const ext     = fileName.split('.').pop()?.toLowerCase() ?? ''
   if (!allowed.includes(ext)) {
-    throw new Error('Only PDF, JPG, and PNG files are allowed')
+    throw new Error('Only PDF, JPG, PNG and video (MP4, MOV, WEBM) files are allowed')
   }
 
-  // Validate file size — 20MB max for scanned documents
-  if (fileSize > 20 * 1024 * 1024) {
-    throw new Error('File size exceeds 20MB limit')
+  // Validate file size — 100MB max for evidence documents / videos
+  if (fileSize > 100 * 1024 * 1024) {
+    throw new Error('File size exceeds 100MB limit')
   }
 
   const mimeTypes: Record<string, string> = {
@@ -724,6 +728,9 @@ export async function uploadScannedDocument(
     jpg:  'image/jpeg',
     jpeg: 'image/jpeg',
     png:  'image/png',
+    mp4:  'video/mp4',
+    mov:  'video/quicktime',
+    webm: 'video/webm',
   }
 
   const uploadResult = await uploadFile(
@@ -853,15 +860,22 @@ export async function getPersonsAndTechniques() {
 async function generateCertNumber(
   tx: Omit<typeof prisma, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>
 ): Promise<string> {
-  const year  = new Date().getFullYear()
-  const count = await tx.certificate.count({
-    where: {
-      issuedAt: {
-        gte: new Date(`${year}-01-01`),
-        lte: new Date(`${year}-12-31`),
-      },
-    },
+  // Serialise certificate numbering: two final approvals at the same moment
+  // wait for each other here (lock released when the transaction ends), so
+  // they can never receive the same number.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(724001)`
+
+  // Next number = highest number already issued this year + 1. Based on the
+  // number itself (not an issued-date range), so certificates issued on
+  // 31 December are counted correctly.
+  const year   = new Date().getFullYear()
+  const prefix = `CERT-${year}-`
+  const last   = await tx.certificate.findFirst({
+    where:   { certNumber: { startsWith: prefix } },
+    orderBy: { certNumber: 'desc' },
+    select:  { certNumber: true },
   })
-  const seq = String(count + 1).padStart(5, '0')
-  return `CERT-${year}-${seq}`
+  const lastSeq = last ? parseInt(last.certNumber.slice(prefix.length), 10) || 0 : 0
+  const seq     = String(lastSeq + 1).padStart(5, '0')
+  return `${prefix}${seq}`
 }

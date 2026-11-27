@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react'
 import { useRouter }        from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Topic { id: string; name: string }
 interface Props  { topics: Topic[]; initialTopicId?: string }
@@ -14,6 +15,7 @@ const FILE_TYPES = [
 ]
 
 export function UploadMaterialForm({ topics, initialTopicId }: Props) {
+  const { toast } = useFeedback()
   const router   = useRouter()
   const fileRef  = useRef<HTMLInputElement>(null)
 
@@ -97,6 +99,7 @@ export function UploadMaterialForm({ topics, initialTopicId }: Props) {
       return
     }
 
+    toast.success('Training material uploaded.')
     router.push(`/topics/${form.topicId}`)
     router.refresh()
   }

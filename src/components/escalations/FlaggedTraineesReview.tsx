@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
+import { Icon } from '@/components/ui/Icon'
+import { useFeedback } from '@/components/ui/Feedback'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface FlaggedPerson {
   id:             string
@@ -19,7 +22,9 @@ interface FlaggedPerson {
 
 type ActionType = 'REASSIGNED' | 'OVERRIDE'
 
-export function FlaggedPersonsAdmin() {
+// Flagged trainees (job-reassignment review) — reviewed and resolved by the respective Trainer.
+export function FlaggedTraineesReview() {
+  const { toast } = useFeedback()
   const [persons,         setPersons]         = useState<FlaggedPerson[]>([])
   const [loading,         setLoading]         = useState(true)
   const [activeAction,    setActiveAction]    = useState<{
@@ -33,7 +38,7 @@ export function FlaggedPersonsAdmin() {
 
   const fetchFlagged = useCallback(async () => {
     setLoading(true)
-    const res  = await fetch('/api/admin/flagged-persons')
+    const res  = await fetch('/api/flagged-persons')
     const data = await res.json()
     setPersons(data.persons ?? [])
     setLoading(false)
@@ -71,7 +76,7 @@ export function FlaggedPersonsAdmin() {
     setError(null)
 
     const res = await fetch(
-      `/api/admin/flagged-persons/${activeAction.person.id}/resolve`,
+      `/api/flagged-persons/${activeAction.person.id}/resolve`,
       {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -91,11 +96,21 @@ export function FlaggedPersonsAdmin() {
       return
     }
 
+    toast.success('Flag resolved and recorded in the audit trail.')
     closeAction()
     fetchFlagged()
   }
 
-  if (!loading && persons.length === 0) return null
+  if (!loading && persons.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border p-10 text-center" style={{ borderColor: '#e5e7eb' }}>
+        <div className="text-sm font-semibold text-gray-900">No trainees awaiting review</div>
+        <p className="text-xs text-gray-500 mt-1">
+          Trainees you are responsible for who fail a training after 3 complete retraining cycles will be listed here.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <>
@@ -132,7 +147,7 @@ export function FlaggedPersonsAdmin() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-gray-400">Loading flagged persons...</p>
+          <SkeletonRows rows={3} label="Loading flagged trainees" />
         ) : (
           <div className="flex flex-col gap-3">
             {persons.map((person) => (
@@ -164,7 +179,7 @@ export function FlaggedPersonsAdmin() {
                           className="px-2 py-0.5 rounded-full text-xs font-semibold"
                           style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}
                         >
-                          🚨 Flagged
+                          <span className="inline-flex items-center gap-1"><Icon name="alert" size={12} />Flagged</span>
                         </span>
                       </div>
 
@@ -233,14 +248,14 @@ export function FlaggedPersonsAdmin() {
                     className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
                     style={{ background: '#dc2626' }}
                   >
-                    📋 Change job responsibilities
+                    <span className="inline-flex items-center gap-1.5"><Icon name="user-switch" size={14} />Change job responsibilities</span>
                   </button>
                   <button
                     onClick={() => openAction(person, 'OVERRIDE')}
                     className="px-4 py-2 rounded-lg text-xs font-semibold border"
                     style={{ borderColor: '#2d6a4f', color: '#2d6a4f' }}
                   >
-                    🔄 Grant one more chance
+                    <span className="inline-flex items-center gap-1.5"><Icon name="refresh" size={14} />Grant one more chance</span>
                   </button>
                 </div>
               </div>
@@ -252,7 +267,7 @@ export function FlaggedPersonsAdmin() {
       {/* Resolution modal */}
       {activeAction && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4"
           style={{ background: 'rgba(0,0,0,0.5)' }}
         >
           <div
@@ -269,8 +284,8 @@ export function FlaggedPersonsAdmin() {
             >
               <h3 className="text-base font-bold text-gray-900">
                 {activeAction.type === 'REASSIGNED'
-                  ? '📋 Change job responsibilities'
-                  : '🔄 Grant one more training chance'}
+                  ? 'Change job responsibilities'
+                  : 'Grant one more training chance'}
               </h3>
               <p className="text-xs text-gray-600 mt-1">
                 {activeAction.person.name} ({activeAction.person.employeeId})
@@ -343,7 +358,7 @@ export function FlaggedPersonsAdmin() {
                 <textarea
                   value={justification}
                   onChange={(e) => setJustification(e.target.value)}
-                  placeholder="Regulatory justification for this decision, per ALCOA+ requirements..."
+                  placeholder="Regulatory justification for this decision..."
                   rows={3}
                   className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none"
                   style={{ borderColor: '#d1d5db' }}
@@ -374,7 +389,7 @@ export function FlaggedPersonsAdmin() {
                 className="text-xs px-3 py-2 rounded-lg"
                 style={{ background: '#f9fafb', color: '#6b7280' }}
               >
-                ⚖️ This action will be permanently recorded in the audit trail
+                <span className="inline-flex items-center gap-1.5"><Icon name="scale" size={14} />This action will be recorded in the audit trail</span>
                 per 21 CFR Part 11 / EU GMP Annex 11. It cannot be undone.
               </div>
             </div>

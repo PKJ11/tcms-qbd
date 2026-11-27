@@ -83,10 +83,10 @@ async function main() {
   const deptHR = await prisma.department.upsert({
     where:  { code: 'HR' },
     update: {},
-    create: { name: 'HR & Admin', code: 'HR' },
+    create: { name: 'HR, Admin and Management', code: 'HR' },
   })
 
-  console.log('✅ Departments created (Quality Control, Quality Assurance, IT, HR & Admin)')
+  console.log('✅ Departments created (Quality Control, Quality Assurance, IT, HR, Admin and Management)')
 
   // ─── Units — Unit-I / Unit-II under every department ───────────
 

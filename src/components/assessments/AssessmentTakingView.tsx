@@ -58,7 +58,7 @@ export function AssessmentTakingView({ assignmentId, bankId, topicName, maxAttem
         <h3 className="text-sm font-semibold text-gray-900">{topicName}</h3>
         <p className="text-xs text-gray-400 mt-0.5">
           {exhausted
-            ? `All ${maxAttempts} attempts used — contact your Training Coordinator`
+            ? `All ${maxAttempts} attempts used — contact your Trainer`
             : `Attempt ${attemptsUsed + 1} of ${maxAttempts}`}
         </p>
       </div>

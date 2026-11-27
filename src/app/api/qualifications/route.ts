@@ -6,6 +6,7 @@ import {
 } from '@/modules/qualification'
 import { canManageQualifications } from '@/lib/permissions'
 import { getSubordinateIds, getTeamIds } from '@/lib/subordinates'
+import { hasOrgWideQualificationAccess, ORG_WIDE_SCOPES } from '@/lib/qualification-access'
 
 // Every authenticated user can browse every qualification record — the
 // "scope" query param just narrows which slice they're looking at, it is
@@ -21,12 +22,17 @@ import { getSubordinateIds, getTeamIds } from '@/lib/subordinates'
 export async function GET(req: NextRequest) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const { searchParams } = new URL(req.url)
   const scope  = searchParams.get('scope') ?? 'relevant'
   const userId = session.user.id
+
+  // Trainees see only the records that concern them (own / created / supervised / sign-off)
+  if (!hasOrgWideQualificationAccess(session.user) && (ORG_WIDE_SCOPES as readonly string[]).includes(scope)) {
+    return NextResponse.json({ message: 'You can view only your own qualification records' }, { status: 403 })
+  }
 
   const baseFilters = {
     techniqueId: searchParams.get('techniqueId') ?? undefined,
@@ -82,10 +88,10 @@ export async function POST(req: NextRequest) {
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
   if (!canManageQualifications(session.user)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const body = await req.json()

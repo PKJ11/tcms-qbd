@@ -49,7 +49,7 @@ export default async function ContentPage({
             <p className="text-sm text-gray-500 mt-1">
               {filteredTopic
                 ? `Showing materials filtered to this topic only.`
-                : 'Upload and manage training content with version control. URS-CNT-001 to 006.'}
+                : 'Upload and manage training content with version control.'}
             </p>
           </div>
           {canUpload && (

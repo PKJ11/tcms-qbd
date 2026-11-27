@@ -24,7 +24,7 @@ export default async function QualificationsPage() {
             </h1>
             <p className="text-sm text-gray-500 mt-1">
               On-job training competency records, certificates, and the competency matrix.
-              Use the filters to view your own, your team&apos;s, or every record. URS-SQF-001 to 005 · URS-CRT-001 to 003.
+              Use the filters to view your own, your team&apos;s, or every record.
             </p>
           </div>
 

@@ -5,6 +5,7 @@ import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 const STATUS_OPTIONS = [
   { value: 'INITIATED',   label: 'Initiated' },
@@ -77,7 +78,7 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
         <div>
           <h2 className="text-sm font-semibold text-gray-700">Qualification Status Board</h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            {filteredRows.length} record{filteredRows.length !== 1 ? 's' : ''} · URS-RPT-004
+            {filteredRows.length} record{filteredRows.length !== 1 ? 's' : ''}
             {!isOrgWide && (
               <span
                 className="ml-2 px-1.5 py-0.5 rounded text-xs font-semibold"
@@ -121,8 +122,8 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading qualification status...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading qualification status" />
         </div>
       ) : rows.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

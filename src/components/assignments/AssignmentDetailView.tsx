@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { MaterialViewerModal } from './MaterialViewerModal'
+import { Icon } from '@/components/ui/Icon'
 
 interface MaterialVersion {
   id:           string
@@ -168,17 +169,17 @@ export function AssignmentDetailView({ initialAssignment, isOwner = true }: { in
             className="mt-4 px-4 py-3 rounded-lg border text-xs"
             style={{ background: '#fff7ed', borderColor: '#fed7aa', color: '#92400e' }}
           >
-            <div className="font-semibold mb-0.5">⚠️ Training under coordinator review</div>
+            <div className="font-semibold mb-0.5"><span className="inline-flex items-center gap-1.5"><Icon name="alert" size={14} />Training under Trainer review</span></div>
             {isOwner ? (
               <div>
                 You have been unable to achieve competency on this topic after the maximum number
-                of retraining cycles. Your Training Coordinator has been notified and will contact
+                of retraining cycles. Your Trainer has been notified and will contact
                 you regarding next steps. Please speak with your manager in the meantime.
               </div>
             ) : (
               <div>
                 This trainee has been unable to achieve competency on this topic after the maximum
-                number of retraining cycles. The Training Coordinator has been notified and will
+                number of retraining cycles. The respective Trainer has been notified and will
                 review whether retraining is assigned.
               </div>
             )}

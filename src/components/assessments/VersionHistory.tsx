@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { filledOptions } from '@/modules/assessment/schema'
+import { formatDate } from '@/lib/utils'
 
 interface VersionListItem {
   id:               string
@@ -75,7 +76,7 @@ export function VersionHistory({ bankId }: { bankId: string }) {
                 <span className="text-sm font-medium text-gray-900">v{v.versionNo} — {v.versionLabel}</span>
                 <span className="text-xs text-gray-400 ml-2">{v._count.questions} questions · by {v.createdBy.name}</span>
               </div>
-              <span className="text-xs text-gray-400">{new Date(v.createdAt).toLocaleDateString('en-IN')}</span>
+              <span className="text-xs text-gray-400">{formatDate(v.createdAt)}</span>
             </button>
 
             {expanded === v.id && (
