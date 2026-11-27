@@ -1,8 +1,11 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { formatDateTime } from '@/lib/utils'
 import { NOTIFICATIONS_CHANGED_EVENT } from './events'
+import { NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_TYPE, notificationHref } from './notificationTypes'
+import { Icon } from '@/components/ui/Icon'
 
 interface Notification {
   id:      string
@@ -11,20 +14,11 @@ interface Notification {
   message: string
   isRead:  boolean
   sentAt:  string
-}
-
-const TYPE_ICONS: Record<string, { icon: string; color: string; bg: string }> = {
-  ASSIGNMENT:           { icon: '📋', color: '#1d4ed8', bg: '#eff6ff' },
-  DUE_SOON:            { icon: '⏰', color: '#854d0e', bg: '#fefce8' },
-  OVERDUE:             { icon: '🚨', color: '#dc2626', bg: '#fef2f2' },
-  FAILED:              { icon: '❌', color: '#dc2626', bg: '#fef2f2' },
-  RETRAINING:          { icon: '🔄', color: '#c2410c', bg: '#fff7ed' },
-  PASSWORD_RESET:       { icon: '🔑', color: '#6d28d9', bg: '#f5f3ff' },
-  DOCUMENT_UPDATED:     { icon: '📄', color: '#1d4ed8', bg: '#eff6ff' },
-  ASSIGNMENT_WITHDRAWN: { icon: '🚫', color: '#dc2626', bg: '#fef2f2' },
+  link?:   string | null
 }
 
 export function NotificationBell() {
+  const router = useRouter()
   const [open,        setOpen]        = useState(false)
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -170,24 +164,33 @@ export function NotificationBell() {
               </div>
             ) : (
               notifications.map((n) => {
-                const style = TYPE_ICONS[n.type] ?? TYPE_ICONS.ASSIGNMENT
+                const style = NOTIFICATION_TYPES[n.type] ?? DEFAULT_NOTIFICATION_TYPE
 
                 return (
                   <div
                     key={n.id}
-                    className="flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors"
+                    role="button"
+                    tabIndex={0}
+                    className="flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors hover:bg-gray-50"
                     style={{
                       background:   n.isRead ? '#fff' : '#f0fdf4',
                       borderBottom: '1px solid #f9fafb',
                     }}
-                    onClick={() => !n.isRead && handleMarkRead(n.id)}
+                    onClick={async () => {
+                      if (!n.isRead) await handleMarkRead(n.id)
+                      setOpen(false)
+                      router.push(notificationHref(n))
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.currentTarget as HTMLElement).click()
+                    }}
                   >
                     {/* Icon */}
                     <div
-                      className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-base"
-                      style={{ background: style.bg }}
+                      className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+                      style={{ background: style.bg, color: style.color }}
                     >
-                      {style.icon}
+                      <Icon name={style.icon} size={15} />
                     </div>
 
                     {/* Content */}

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Refresher {
   id:            string
@@ -157,8 +158,8 @@ export function RefresherView({ canTrigger }: { canTrigger: boolean }) {
 
       {/* List */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading refreshers...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading refreshers" />
         </div>
       ) : refreshers.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -168,6 +169,7 @@ export function RefresherView({ canTrigger }: { canTrigger: boolean }) {
             <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
           </svg>
           <p className="text-sm text-gray-400">No refresher trainings found</p>
+          <p className="text-xs text-gray-400 mt-1">Refresher trainings appear here once a Trainer triggers them.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

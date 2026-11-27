@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { formatDate } from '@/lib/utils'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 
 interface LastAssignment {
   status:      string
@@ -62,6 +64,7 @@ export function TransferTrainingModal({
   onContinue,
   onCancel,
 }: Props) {
+  useEscapeKey(onCancel, isOpen)
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState<string | null>(null)
   const [trainings, setTrainings] = useState<ScopedTraining[]>([])
@@ -89,7 +92,7 @@ export function TransferTrainingModal({
       if (cancelled) return
 
       if (!res.ok) {
-        setError(data.message ?? 'Failed to load fixed trainings for this placement.')
+        setError(data.message ?? 'Could not load fixed trainings for this placement. Please try again.')
         setLoading(false)
         return
       }
@@ -124,7 +127,7 @@ export function TransferTrainingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4"
       style={{ background: 'rgba(0,0,0,0.4)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel()
@@ -192,7 +195,7 @@ export function TransferTrainingModal({
                         <div className="text-xs mt-0.5" style={{ color: '#dc2626' }}>
                           Already completed
                           {t.lastAssignment.completedAt &&
-                            ` on ${new Date(t.lastAssignment.completedAt).toLocaleDateString('en-IN')}`}
+                            ` on ${formatDate(t.lastAssignment.completedAt)}`}
                         </div>
                       )}
                       {t.badge === 'active' && t.lastAssignment && (
@@ -246,8 +249,8 @@ export function TransferTrainingModal({
                           <div className="text-xs text-gray-400">
                             {h.trigger} · assigned by {h.assignedBy} ·{' '}
                             {h.status === 'COMPLETED' && h.completedAt
-                              ? `completed ${new Date(h.completedAt).toLocaleDateString('en-IN')}`
-                              : `due ${new Date(h.dueDate).toLocaleDateString('en-IN')}`}
+                              ? `completed ${formatDate(h.completedAt)}`
+                              : `due ${formatDate(h.dueDate)}`}
                           </div>
                         </div>
                         <span

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession }      from '@/lib/auth'
 import { prisma }          from '@/lib/prisma'
 import { logAuditEvent }   from '@/modules/audit-trail'
-import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { hasRole } from '@/lib/permissions'
+import { isRespectiveTrainer } from '@/lib/flagged-persons'
 
 export async function POST(
   req: NextRequest,
@@ -10,10 +11,11 @@ export async function POST(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
-  if (!hasAnyRole(session.user, PERMISSIONS.MANAGE_USERS)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  // Resolved by the respective Trainer (not the Administrator) — checked below once the person is loaded
+  if (!hasRole(session.user, 'TRAINER')) {
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const body = await req.json()
@@ -61,6 +63,13 @@ export async function POST(
     return NextResponse.json({ message: 'Person not found' }, { status: 404 })
   }
 
+  if (!(await isRespectiveTrainer(session.user.id, person.id, person.flagTopicId))) {
+    return NextResponse.json(
+      { message: 'Only the respective Trainer of this trainee can resolve the flag' },
+      { status: 403 }
+    )
+  }
+
   if (!person.flaggedForJobReassignment) {
     return NextResponse.json(
       { message: 'This person is not currently flagged for reassignment' },
@@ -101,7 +110,7 @@ export async function POST(
             status:       'NOT_STARTED',
             assignedById: session.user.id,
             dueDate,
-            needBasis:    `Override granted by Training Head after ${person.flagCycleCount} failed cycles. Justification: ${justification}`,
+            needBasis:    `Override granted by the respective Trainer after ${person.flagCycleCount} failed cycles. Justification: ${justification}`,
           },
         })
       }
@@ -123,8 +132,8 @@ export async function POST(
             ? 'Job responsibilities review completed'
             : 'Additional training opportunity granted',
           message: action === 'REASSIGNED'
-            ? `Your Training Coordinator has reviewed your training record for "${topic?.name ?? 'the topic'}". Your job responsibilities will be updated accordingly. Please speak with your manager.`
-            : `Your Training Coordinator has granted you an additional opportunity to complete "${topic?.name ?? 'the topic'}" training. A new assignment has been created with a 21-day deadline.`,
+            ? `Your Trainer has reviewed your training record for "${topic?.name ?? 'the topic'}". Your job responsibilities will be updated accordingly. Please speak with your manager.`
+            : `Your Trainer has granted you an additional opportunity to complete "${topic?.name ?? 'the topic'}" training. A new assignment has been created with a 21-day deadline.`,
         },
       })
     })
@@ -133,7 +142,7 @@ export async function POST(
     await logAuditEvent({
       userId:        session.user.id,
       action:        'UPDATE',
-      module:        'ADMIN',
+      module:        'ESCALATION',
       recordId:      params.id,
       recordType:    'Person',
       beforeValue:   { flaggedForJobReassignment: true, flagCycleCount: person.flagCycleCount },

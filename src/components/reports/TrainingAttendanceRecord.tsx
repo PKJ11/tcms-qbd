@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Topic { id: string; name: string }
 
@@ -122,8 +123,8 @@ export function TrainingAttendanceRecord({ scope }: { scope: ReportScope }) {
           <p className="text-sm text-gray-400">Choose a topic to see who attended.</p>
         </div>
       ) : loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading attendance record...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading attendance record" />
         </div>
       ) : !record || record.attendees.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

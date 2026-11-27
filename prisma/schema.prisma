@@ -936,6 +936,7 @@ model Notification {
   isRead   Boolean             @default(false)
   sentAt   DateTime            @default(now())
   readAt   DateTime?
+  link     String? // in-app path of the record the notification is about (e.g. /qualifications/<id>)
 
   person Person @relation(fields: [personId], references: [id])
 

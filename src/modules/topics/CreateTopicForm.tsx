@@ -181,7 +181,7 @@ export function CreateTopicForm({ departments, folders, initialFolderIds = [], c
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to create topic.')
+      setError(data.message ?? 'Could not create topic. Please try again.')
       return
     }
 

@@ -72,6 +72,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: [],  // all roles — users see their own
   },
   {
+    label: 'Escalations',
+    href:  '/escalations',
+    icon:  'alert-triangle',
+    roles: ['TRAINER'],
+  },
+  {
     label: 'Qualifications',
     href:  '/qualifications',
     icon:  'award',
@@ -87,7 +93,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Audit Trail',
     href:  '/audit-trail',
     icon:  'shield',
-    roles: ['ADMINISTRATOR', 'VIEWER'],
+    roles: [],  // all roles (read-only)
   },
 ]
 

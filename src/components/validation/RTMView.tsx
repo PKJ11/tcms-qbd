@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface TestCase {
   ursId:       string
@@ -56,8 +57,8 @@ export function RTMView() {
 
   if (loading || !data) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-        Loading RTM...
+      <div className="p-4">
+        <SkeletonRows rows={4} label="Loading RTM" />
       </div>
     )
   }

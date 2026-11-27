@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Material {
   id:             string
@@ -25,6 +26,7 @@ const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
 }
 
 export function TopicMaterialsList({ topicId, materials, canEdit, canUpload }: Props) {
+  const { toast } = useFeedback()
   const router = useRouter()
   const [archiveTarget, setArchiveTarget] = useState<Material | null>(null)
   const [loading,       setLoading]       = useState(false)
@@ -33,13 +35,19 @@ export function TopicMaterialsList({ topicId, materials, canEdit, canUpload }: P
     if (!archiveTarget) return
     setLoading(true)
 
-    await fetch(`/api/content/${archiveTarget.id}`, {
+    const res = await fetch(`/api/content/${archiveTarget.id}`, {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ action: 'retire', justification }),
     })
 
     setLoading(false)
+    if (res.ok) {
+      toast.success('Material archived.')
+    } else {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.message ?? 'Could not archive the material. Please try again.')
+    }
     setArchiveTarget(null)
     router.refresh()
   }
@@ -52,6 +60,7 @@ export function TopicMaterialsList({ topicId, materials, canEdit, canUpload }: P
           <polyline points="14 2 14 8 20 8"/>
         </svg>
         <p className="text-sm text-gray-400">No materials uploaded yet</p>
+        <p className="text-xs text-gray-400 mt-1">Uploaded training material for this topic will be listed here.</p>
         {canUpload && (
           <a
             href={`/content/upload?topicId=${topicId}`}

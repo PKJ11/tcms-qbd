@@ -5,7 +5,9 @@ import { PdfFooter } from './PdfFooter'
 import { PdfTable, type PdfTableColumn } from './PdfTable'
 import { formatDate } from '@/lib/utils'
 
-const FORMAT_NO = '—'
+import { QUALIFICATION_RECORD_FORMAT_NO } from './qualificationFormats'
+
+const FORMAT_NO = QUALIFICATION_RECORD_FORMAT_NO
 
 interface QualificationRecordPdfData {
   status:      string

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { TopicAssignmentsTable, type TopicTrainee } from '@/components/reports/TopicAssignmentsTable'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from '@/components/reports/ReportFilterBar'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 const STATUS_OPTIONS = [
   { value: 'COMPLETED',   label: 'Completed' },
@@ -172,8 +173,8 @@ export function TopicReportView({ topicId, canViewAll, directReportIds, teamIds 
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-            Loading report...
+          <div className="p-4">
+            <SkeletonRows rows={4} label="Loading report" />
           </div>
         ) : !report ? (
           <div className="flex items-center justify-center py-16 text-sm text-gray-400">

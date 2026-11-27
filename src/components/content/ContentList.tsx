@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { JustificationModal } from '@/components/JustificationModal'
 import { FileViewerModal } from './FileViewerModal'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Version {
   id:           string
@@ -127,8 +128,8 @@ export function ContentList({
 
       {/* Materials list */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading materials...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading materials" />
         </div>
       ) : materials.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">

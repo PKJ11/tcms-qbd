@@ -7,6 +7,7 @@ import {
   canSignQcStep,
   canSignQaStep,
 } from '@/lib/permissions'
+import { canViewQualificationRecord } from '@/lib/qualification-access'
 
 export default async function QualificationDetailPage({
   params,
@@ -18,6 +19,7 @@ export default async function QualificationDetailPage({
 
   const qualification = await getQualificationById(params.id)
   if (!qualification) notFound()
+  if (!canViewQualificationRecord(session.user, qualification)) redirect('/unauthorised')
 
   return (
     <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Run {
   id:          string
@@ -76,7 +77,7 @@ export function ValidationRunsList() {
         <div>
           <h2 className="text-sm font-semibold text-gray-700">Validation Runs</h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            IQ / OQ / PQ execution records. URS-VAL-001 to 004.
+            IQ / OQ / PQ execution records.
           </p>
         </div>
         <button
@@ -148,8 +149,8 @@ export function ValidationRunsList() {
 
       {/* Runs list */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading validation runs...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading validation runs" />
         </div>
       ) : runs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2">

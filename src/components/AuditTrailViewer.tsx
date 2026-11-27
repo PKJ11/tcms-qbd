@@ -2,6 +2,7 @@
 
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
 import { formatDateTime } from '@/lib/utils'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface AuditLog {
   id:            string
@@ -221,6 +222,7 @@ export function AuditTrailViewer() {
             {selectedPerson && (
               <button
                 onClick={clearPerson}
+                aria-label="Clear person filter"
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
               >
                 ✕
@@ -317,15 +319,17 @@ export function AuditTrailViewer() {
         style={{ borderColor: '#e5e7eb' }}
       >
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-gray-400 text-sm">
-            Loading audit logs...
+          <div className="p-4">
+            <SkeletonRows rows={4} label="Loading audit logs" />
           </div>
         ) : logs.length === 0 ? (
-          <div className="flex items-center justify-center py-16 text-gray-400 text-sm">
+          <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-sm text-center">
             No audit log entries found.
+            <span className="block text-xs text-gray-400 mt-1 font-normal">Try clearing the filters or widening the date range.</span>
           </div>
         ) : (
-          <table className="w-full text-sm border-collapse">
+          <div className="overflow-auto" style={{ maxHeight: '70vh' }}>
+          <table className="w-full text-sm border-collapse table-sticky">
             <thead>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
                 {['Timestamp','Performed By','Action','Justification'].map((h) => (
@@ -424,6 +428,7 @@ export function AuditTrailViewer() {
               })}
             </tbody>
           </table>
+          </div>
         )}
 
         {/* Pagination */}

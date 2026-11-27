@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { JustificationModal } from '@/components/JustificationModal'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Department { id: string; name: string;  }
 interface Technique  {
@@ -19,6 +20,7 @@ interface Props {
 const TECHNIQUE_TYPES = ['METHOD', 'INSTRUMENT', 'TECHNIQUE']
 
 export function TechniquesManager({ techniques: initial, canCreate }: Props) {
+  const { toast } = useFeedback()
   const [techniques,   setTechniques]   = useState(initial)
   const [showForm,     setShowForm]     = useState(false)
   const [departments,  setDepartments]  = useState<Department[]>([])
@@ -66,10 +68,11 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to create technique')
+      setError(data.message ?? 'Could not create technique. Please try again.')
       return
     }
 
+    toast.success('Technique added to the Analytical Techniques list.')
     // Reload techniques
     const listRes  = await fetch('/api/qualifications/techniques')
     const listData = await listRes.json()
@@ -187,6 +190,7 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
       {techniques.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 gap-2">
           <p className="text-sm text-gray-400">No techniques configured yet</p>
+          <p className="text-xs text-gray-400 mt-1">Use &ldquo;+ Add technique&rdquo; to create the first analytical technique.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

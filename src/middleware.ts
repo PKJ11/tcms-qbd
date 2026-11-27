@@ -13,6 +13,7 @@ const ROUTE_ROLES: Record<string, readonly AppRole[]> = {
   '/audit-trail': PERMISSIONS.VIEW_AUDIT_TRAIL,
   '/content':     PERMISSIONS.AUTHOR_CONTENT,
   '/topics':      PERMISSIONS.AUTHOR_CONTENT,
+  '/escalations': ['TRAINER'],
 }
 
 export default withAuth(

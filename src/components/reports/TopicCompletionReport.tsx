@@ -5,6 +5,7 @@ import type { ReportScope } from './ReportsHub'
 import { TopicAssignmentsTable, type TopicTrainee } from './TopicAssignmentsTable'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Topic { id: string; name: string }
 
@@ -128,8 +129,8 @@ export function TopicCompletionReport({ scope, orgFilter }: { scope: ReportScope
           <p className="text-sm text-gray-400">Select a topic to view its completion report</p>
         </div>
       ) : loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading report...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading report" />
         </div>
       ) : !report ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">

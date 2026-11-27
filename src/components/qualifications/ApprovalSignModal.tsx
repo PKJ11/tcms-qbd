@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { NoSavePasswordInput } from '@/components/shared/NoSavePasswordInput'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 
 interface NextApproverOption {
   id:         string
@@ -34,6 +35,7 @@ export function ApprovalSignModal({
   nextApproverOptions,
   nextApproverLabel = 'Select the next approver',
 }: ApprovalSignModalProps) {
+  useEscapeKey(onCancel, isOpen)
   const [justification, setJustification] = useState('')
   const [password,      setPassword]      = useState('')
   const [nextAssigneeId, setNextAssigneeId] = useState('')
@@ -60,7 +62,7 @@ export function ApprovalSignModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4"
       style={{ background: 'rgba(0,0,0,0.4)' }}
       onClick={(e) => { if (e.target === e.currentTarget) handleCancel() }}
     >
@@ -132,7 +134,7 @@ export function ApprovalSignModal({
           >
             <span>
               This is an electronic signature. Your justification and identity are
-              permanently recorded in the audit trail (ALCOA+ compliance).
+              permanently recorded in the audit trail.
             </span>
           </div>
 

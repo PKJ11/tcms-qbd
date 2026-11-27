@@ -12,6 +12,7 @@ import {
 import { createMaterialSchema } from './schema'
 import { CreateMaterialInput } from './types'
 import { assertTopicContentAccess } from '@/modules/topics'
+import { formatDate } from '@/lib/utils'
 
 // ── Allowed file types per category ──────────────────────────────
 
@@ -410,7 +411,7 @@ function rowsToHtmlTable(rows: string[][]): string {
 
 function cellToDisplayString(value: unknown): string {
   if (value === null || value === undefined) return ''
-  if (value instanceof Date)                 return value.toLocaleDateString()
+  if (value instanceof Date)                 return formatDate(value)
   if (typeof value === 'object') {
     const obj = value as Record<string, unknown>
     if (Array.isArray(obj.richText)) {

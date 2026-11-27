@@ -23,7 +23,8 @@ export const PERMISSIONS = {
   VIEW_REPORTS:         ['ADMINISTRATOR', 'VIEWER', 'TRAINER', 'GUEST_TRAINER'],
   // Reports module (menu + /reports pages). Administrator and Guest Trainer excluded per OQ 8.1.8.
   VIEW_REPORTS_MODULE:  ['VIEWER', 'TRAINER'],
-  VIEW_AUDIT_TRAIL:     ['ADMINISTRATOR', 'VIEWER'],
+  // Audit Trail (menu + /audit-trail page, read-only) is available to every user (OQ review, Nov 2026).
+  VIEW_AUDIT_TRAIL:     ['ADMINISTRATOR', 'VIEWER', 'TRAINER', 'GUEST_TRAINER', 'TRAINEE', 'CONTRACTUAL_EMPLOYEE'],
   VIEW_PERSONNEL:       ['ADMINISTRATOR', 'VIEWER'],
   VIEW_QUALIFICATIONS:  ['TRAINER', 'GUEST_TRAINER', 'VIEWER'],
 } as const satisfies Record<string, AppRole[]>

@@ -15,7 +15,7 @@ import {
 export async function POST(req: NextRequest) {
   const session = await getSession()
   if (!session?.user?.id) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   let body: unknown

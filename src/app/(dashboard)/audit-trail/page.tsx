@@ -23,7 +23,7 @@ export default async function AuditTrailPage() {
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             Tamper-evident log of all system actions — who, when, what, and why.
-            Read-only. URS-CMP-002 · ALCOA+ compliant.
+            Read-only.
           </p>
         </div>
 

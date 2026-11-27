@@ -8,6 +8,7 @@ import { ASSIGNMENT_NEW_DRAFT_KEY, ASSIGNMENT_NEW_DRAFT_SCHEMA } from '@/lib/wor
 import { AssignmentTree }      from './AssignmentTree/AssignmentTree'
 import { useAssignmentTree }   from './AssignmentTree/useAssignmentTree'
 import type { DepartmentNode } from './AssignmentTree/useAssignmentTree'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Topic   { id: string; name: string }
 interface Person {
@@ -192,7 +193,7 @@ export function AssignTrainingForm({ topics, initialTopicId }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to assign training.')
+      setError(data.message ?? 'Could not assign training. Please try again.')
       return
     }
 
@@ -325,7 +326,7 @@ export function AssignTrainingForm({ topics, initialTopicId }: Props) {
                 Select people <span className="text-red-500">*</span>
               </label>
               {loadingPersons ? (
-                <p className="text-sm text-gray-400">Loading personnel...</p>
+                <SkeletonRows rows={3} label="Loading personnel" />
               ) : (
                 <>
                   <input

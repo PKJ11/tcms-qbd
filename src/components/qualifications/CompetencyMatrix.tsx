@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Person {
   id:         string
@@ -51,8 +52,8 @@ export function CompetencyMatrix({ isOrgWide, isSubScope }: Props) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-        Loading competency matrix...
+      <div className="p-4">
+        <SkeletonRows rows={4} label="Loading competency matrix" />
       </div>
     )
   }

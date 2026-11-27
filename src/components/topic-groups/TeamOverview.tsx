@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface TeamMemberNode {
   id:          string
@@ -106,8 +107,8 @@ export function TeamOverview() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-        Loading your team...
+      <div className="p-4">
+        <SkeletonRows rows={4} label="Loading your team" />
       </div>
     )
   }

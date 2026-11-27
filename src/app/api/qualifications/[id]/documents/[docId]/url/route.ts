@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getScannedDocumentUrl } from '@/modules/qualification'
-import { PERMISSIONS, hasAnyRole, canManageQualifications } from '@/lib/permissions'
+import { canViewQualificationRecord } from '@/lib/qualification-access'
 
 export async function GET(
   _req: NextRequest,
@@ -10,7 +10,7 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   // The document must belong to the qualification in the URL
@@ -22,14 +22,17 @@ export async function GET(
     return NextResponse.json({ message: 'Document not found' }, { status: 404 })
   }
 
-  // Same visibility as the Qualifications page: QA managers and org-wide
-  // roles (Trainer, Guest Trainer, Viewer) see every record; anyone else
-  // only the evidence on their own qualification.
-  const canView =
-    canManageQualifications(session.user) ||
-    hasAnyRole(session.user, PERMISSIONS.VIEW_QUALIFICATIONS) ||
-    doc.qualification.personId === session.user.id
-  if (!canView) {
+  // Same visibility as the qualification record itself
+  const parties = await prisma.qualificationRecord.findUnique({
+    where:  { id: params.id },
+    select: {
+      person:      { select: { id: true } },
+      initiatedBy: { select: { id: true } },
+      supervisor:  { select: { id: true } },
+      signatories: { select: { signedBy: { select: { id: true } }, assignedTo: { select: { id: true } } } },
+    },
+  })
+  if (!parties || !canViewQualificationRecord(session.user, parties)) {
     return NextResponse.json({ message: 'You do not have access to this document' }, { status: 403 })
   }
 

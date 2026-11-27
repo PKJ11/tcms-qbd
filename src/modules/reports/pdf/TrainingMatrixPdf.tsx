@@ -69,7 +69,7 @@ export function TrainingMatrixPdf({
           </Text>
         </View>
 
-        <PdfFooter printedByName={preparedByName} formatNo={FORMAT_NO} />
+        <PdfFooter showPageNumber printedByName={preparedByName} formatNo={FORMAT_NO} />
       </Page>
     </Document>
   )

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
 import { useWorkDraft } from '@/hooks/useWorkDraft'
 import { QUALIFICATION_NEW_DRAFT_KEY, QUALIFICATION_NEW_DRAFT_SCHEMA } from '@/lib/work-drafts'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Person    { id: string; name: string; employeeId: string; designation: string }
 interface Technique { id: string; name: string; code: string; type: string }
@@ -24,6 +25,7 @@ const EMPTY_FORM = {
 type QualForm = typeof EMPTY_FORM
 
 export function CreateQualificationForm({ persons, techniques }: Props) {
+  const { toast } = useFeedback()
   const router = useRouter()
 
   const [form, setForm] = useState<QualForm>(EMPTY_FORM)
@@ -75,11 +77,12 @@ export function CreateQualificationForm({ persons, techniques }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to create qualification record')
+      setError(data.message ?? 'Could not create qualification record. Please try again.')
       return
     }
 
     draft.clear()
+    toast.success('Qualification record created.')
     router.push('/qualifications')
     router.refresh()
   }

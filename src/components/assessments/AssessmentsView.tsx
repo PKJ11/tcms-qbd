@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Bank {
   id: string
@@ -42,8 +43,8 @@ function BankManagementView({ topicId }: { topicId?: string }) {
   return (
     <div>
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading questions...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading questions" />
         </div>
       ) : visibleBanks.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">

@@ -7,6 +7,7 @@ import { useWorkDraft } from '@/hooks/useWorkDraft'
 import { BANK_NEW_DRAFT_KEY, BANK_NEW_DRAFT_SCHEMA } from '@/lib/work-drafts'
 import { validateOptionSet, filledOptions, OPTION_LETTERS } from '@/modules/assessment/schema'
 import { QUESTIONS_PER_ATTEMPT } from '@/modules/assessment/constants'
+import { useFeedback } from '@/components/ui/Feedback'
 
 interface Topic { id: string; name: string }
 
@@ -52,6 +53,7 @@ interface BankNewDraft {
 // creates the bank together with version 1.0 and these questions, all at
 // once. Cancel or navigate away before that and nothing is ever persisted.
 export function CreateBankForm({ topics, initialTopicId }: Props) {
+  const { toast } = useFeedback()
   const router = useRouter()
   const nextLocalId = useRef(1)
 
@@ -185,11 +187,12 @@ export function CreateBankForm({ topics, initialTopicId }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to save questions')
+      setError(data.message ?? 'Could not save questions. Please try again.')
       return
     }
 
     draft.clear()
+    toast.success('Question bank created.')
     router.push(`/assessments/banks/${data.bank.id}`)
   }
 

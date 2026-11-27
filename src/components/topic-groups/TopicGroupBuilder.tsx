@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { JustificationModal } from '@/components/JustificationModal'
 import { DragDropTopicPicker } from './DragDropTopicPicker'
+import { formatDate } from '@/lib/utils'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Topic   { id: string; name: string }
 interface Section { id: string; name: string; code: string }
@@ -189,7 +191,7 @@ export function TopicGroupBuilder() {
           }),
         })
         const data = await res.json()
-        if (!res.ok) throw new Error(data.message ?? 'Failed to create topic group')
+        if (!res.ok) throw new Error(data.message ?? 'Could not create topic group. Please try again.')
         setMessage(`"${data.group.name}" created with ${data.group.items.length} topic(s).`)
         setNewName('')
         setNameDirty(false)
@@ -203,7 +205,7 @@ export function TopicGroupBuilder() {
           body:    JSON.stringify({ topicIds: editTopicIds, justification }),
         })
         const data = await res.json()
-        if (!res.ok) throw new Error(data.message ?? 'Failed to update topic group')
+        if (!res.ok) throw new Error(data.message ?? 'Could not update topic group. Please try again.')
         setMessage(`"${data.group.name}" updated.`)
         setEditingGroupId(null)
       } else if (modal.kind === 'deactivate') {
@@ -211,7 +213,7 @@ export function TopicGroupBuilder() {
           method: 'DELETE',
         })
         const data = await res.json()
-        if (!res.ok) throw new Error(data.message ?? 'Failed to deactivate topic group')
+        if (!res.ok) throw new Error(data.message ?? 'Could not deactivate topic group. Please try again.')
         setMessage(`"${modal.name}" deactivated.`)
       }
 
@@ -227,8 +229,8 @@ export function TopicGroupBuilder() {
 
   if (loading || !scope) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-        Loading topic groups...
+      <div className="p-4">
+        <SkeletonRows rows={4} label="Loading topic groups" />
       </div>
     )
   }
@@ -273,7 +275,7 @@ export function TopicGroupBuilder() {
                         </span>
                       </div>
                       <p className="text-xs text-gray-400 mt-1">
-                        Created by {g.createdBy.name} · {new Date(g.createdAt).toLocaleDateString('en-IN')} · {g.items.length} topic{g.items.length !== 1 ? 's' : ''}
+                        Created by {g.createdBy.name} · {formatDate(g.createdAt)} · {g.items.length} topic{g.items.length !== 1 ? 's' : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

@@ -119,7 +119,7 @@ export function TriggerRefresherForm({ topics, persons }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to trigger refresher.')
+      setError(data.message ?? 'Could not trigger refresher. Please try again.')
       return
     }
 

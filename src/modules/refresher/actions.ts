@@ -4,6 +4,7 @@ import { prisma }        from '@/lib/prisma'
 import { logAuditEvent } from '@/modules/audit-trail'
 import { createRefresherSchema } from './schema'
 import type { CreateRefresherInput } from './types'
+import { formatDate } from '@/lib/utils'
 
 // ── Shared select ─────────────────────────────────────────────────
 
@@ -172,7 +173,7 @@ export async function createRefreshers(
       type:     'ASSIGNMENT' as const,
       channel:  'IN_APP'      as const,
       title:    'Refresher training assigned',
-      message:  `A ${input.triggerType.toLowerCase()} refresher for "${topic.name}" has been assigned. Due by ${dueDate.toLocaleDateString('en-IN')}.`,
+      message:  `A ${input.triggerType.toLowerCase()} refresher for "${topic.name}" has been assigned. Due by ${formatDate(dueDate)}.`,
     })),
   })
 

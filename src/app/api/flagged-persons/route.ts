@@ -1,20 +1,32 @@
 import { NextResponse }  from 'next/server'
 import { getSession }    from '@/lib/auth'
 import { prisma }        from '@/lib/prisma'
-import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { hasRole } from '@/lib/permissions'
+import { getRespectiveTrainerIds } from '@/lib/flagged-persons'
 
+// Flagged trainees (job-reassignment review) — listed only for their respective Trainer.
 export async function GET() {
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
-  if (!hasAnyRole(session.user, PERMISSIONS.MANAGE_USERS)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  if (!hasRole(session.user, 'TRAINER')) {
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
+  }
+
+  const flagged = await prisma.person.findMany({
+    where:  { flaggedForJobReassignment: true },
+    select: { id: true, flagTopicId: true },
+  })
+  const mine: string[] = []
+  for (const f of flagged) {
+    const trainerIds = await getRespectiveTrainerIds(prisma, f.id, f.flagTopicId)
+    if (trainerIds.includes(session.user.id)) mine.push(f.id)
   }
 
   const persons = await prisma.person.findMany({
-    where: { flaggedForJobReassignment: true },
+    where: { id: { in: mine }, flaggedForJobReassignment: true },
     select: {
       id:             true,
       name:           true,

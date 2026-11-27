@@ -5,9 +5,9 @@ import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 
 async function authorise() {
   const session = await getSession()
-  if (!session) return { error: NextResponse.json({ message: 'Unauthorised' }, { status: 401 }) }
+  if (!session) return { error: NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 }) }
   if (!hasAnyRole(session.user, PERMISSIONS.AUTHOR_CONTENT)) {
-    return { error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }) }
+    return { error: NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 }) }
   }
   return { session }
 }

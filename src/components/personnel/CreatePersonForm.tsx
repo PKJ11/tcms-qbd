@@ -242,7 +242,7 @@ export function CreatePersonForm({ departments }: Props) {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Failed to create person.')
+      setError(data.message ?? 'Could not create person. Please try again.')
       return
     }
 

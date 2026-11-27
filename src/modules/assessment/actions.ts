@@ -3,6 +3,7 @@
 import { prisma }        from '@/lib/prisma'
 import { logAuditEvent } from '@/modules/audit-trail'
 import { hasAnyRole }    from '@/lib/permissions'
+import { getRespectiveTrainerIds } from '@/lib/flagged-persons'
 import {
   createQuestionBankSchema,
   submitAttemptSchema,
@@ -241,7 +242,7 @@ export async function getAttemptQuestions(
   })
 
   if (previousAttempts >= bank.maxAttempts) {
-    throw new Error('Maximum attempts exceeded. Please contact your Training Coordinator.')
+    throw new Error('Maximum attempts exceeded. Please contact your Trainer.')
   }
 
   // Select N questions from the active pool of the pinned version. The draw
@@ -333,19 +334,22 @@ async function handleNeedsRetraining(
         personId: opts.personId,
         type:     'RETRAINING',
         channel:  'IN_APP',
-        title:    'Training escalated to coordinator',
-        message:  `You have been unable to achieve competency on "${topic?.name}" after ${totalRetrain} retraining cycles. Your Training Coordinator has been notified and will contact you regarding your job responsibilities.`,
+        title:    'Training escalated to Trainer',
+        message:  `You have been unable to achieve competency on "${topic?.name}" after ${totalRetrain} retraining cycles. Your Trainer has been notified and will contact you regarding your job responsibilities.`,
       },
     })
 
-    if (trainers.length > 0) {
+    // Only the respective Trainers review and resolve the flag
+    const respective = await getRespectiveTrainerIds(tx, opts.personId, opts.topicId)
+    if (respective.length > 0) {
       await tx.notification.createMany({
-        data: trainers.map((th) => ({
-          personId: th.id,
+        data: respective.map((id) => ({
+          personId: id,
           type:     'RETRAINING' as const,
           channel:  'IN_APP'     as const,
           title:    `Job reassignment review — ${person?.name} (${person?.employeeId})`,
-          message:  `${person?.name} has failed "${topic?.name}" training after ${totalRetrain} complete retraining cycles. Per SOP QbD-QA-SOP-007 Section 5.11, job responsibilities must be reviewed. Go to Admin → Flagged Persons to take action.`,
+          link:     '/escalations',
+          message:  `${person?.name} has failed "${topic?.name}" training after ${totalRetrain} complete retraining cycles. Per SOP QbD-QA-SOP-007 Section 5.11, job responsibilities must be reviewed. Go to Escalations to take action.`,
         })),
       })
     }

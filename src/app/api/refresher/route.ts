@@ -6,7 +6,7 @@ import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 export async function GET(req: NextRequest) {
   const session = await getSession()
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
   const { searchParams } = new URL(req.url)
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (!hasAnyRole(session.user, PERMISSIONS.MANAGE_REFRESHER)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const refreshers = await getRefreshers({
@@ -35,10 +35,10 @@ export async function POST(req: NextRequest) {
   const session = await getSession()
 
   if (!session) {
-    return NextResponse.json({ message: 'Unauthorised' }, { status: 401 })
+    return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
   if (!hasAnyRole(session.user, PERMISSIONS.MANAGE_REFRESHER)) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
   }
 
   const body = await req.json()

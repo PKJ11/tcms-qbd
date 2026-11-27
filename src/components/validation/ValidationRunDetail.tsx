@@ -97,7 +97,7 @@ export function ValidationRunDetail({ run }: { run: Run }) {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        notes: `Validation run completed by QA on ${new Date().toLocaleDateString('en-IN')}`,
+        notes: `Validation run completed by QA on ${formatDate(new Date())}`,
       }),
     })
     const data = await res.json()
@@ -109,7 +109,7 @@ export function ValidationRunDetail({ run }: { run: Run }) {
       )
     } else {
       setCompletedMsg(
-        '✅ All test cases passed. Validation run complete. System approved for use.'
+        'All test cases passed. Validation run complete. System approved for use.'
       )
     }
   }

@@ -35,7 +35,7 @@ export function OverdueScanAdmin() {
           <p className="text-xs text-gray-500 mt-0.5">
             Scans all active assignments and qualifications.
             Sends in-app notifications for items due within 3 days or already overdue.
-            Run this daily or set up a scheduled job. URS-RFR-003.
+            Run this daily or set up a scheduled job.
           </p>
         </div>
         <button

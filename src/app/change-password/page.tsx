@@ -9,6 +9,7 @@ import {
   PASSWORD_COMPLEXITY_ERROR,
   meetsPasswordComplexity,
 } from '@/lib/password-complexity'
+import { Icon } from '@/components/ui/Icon'
 
 export default function ChangePasswordPage() {
   const router          = useRouter()
@@ -64,7 +65,7 @@ export default function ChangePasswordPage() {
     setLoading(false)
 
     if (!res.ok) {
-      setError(data.message ?? 'Something went wrong.')
+      setError(data.message ?? 'Something went wrong. Please try again, or contact your Administrator if it continues.')
       return
     }
 
@@ -111,7 +112,7 @@ export default function ChangePasswordPage() {
             className="text-sm px-4 py-3 rounded-lg text-center font-medium"
             style={{ background: '#f0fdf4', color: '#166534' }}
           >
-            ✅ Password changed successfully. Redirecting...
+            <span className="inline-flex items-center gap-2"><Icon name="check-circle" size={16} />Password changed successfully. Redirecting...</span>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">

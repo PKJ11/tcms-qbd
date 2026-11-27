@@ -374,7 +374,7 @@ export default function LoginPage() {
                 className="font-medium cursor-pointer hover:underline"
                 style={{ color: '#2d6a4f' }}
               >
-                Contact your QA Training Coordinator
+                Contact your Administrator
               </span>
             </p>
           </form>

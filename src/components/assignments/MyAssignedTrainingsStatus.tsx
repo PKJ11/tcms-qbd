@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import { JustificationModal } from '@/components/JustificationModal'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
+import { SkeletonRows } from '@/components/ui/Skeleton'
 
 interface Assignment {
   id:          string
@@ -172,8 +173,8 @@ export function MyAssignedTrainingsStatus({ canRevert }: { canRevert?: boolean }
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          Loading...
+        <div className="p-4">
+          <SkeletonRows rows={4} label="Loading" />
         </div>
       ) : assignments.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">
