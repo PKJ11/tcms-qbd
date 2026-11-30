@@ -29,7 +29,7 @@ export function PersonDetail({ person }: { person: Person }) {
     },
     'reset-password': {
       title:       `Reset password for ${person.name}`,
-      description: 'A new temporary password will be generated and emailed to the person.',
+      description: 'A new temporary password will be generated and the Administrator will send the password to the user.',
     },
     unlock: {
       title:       `Unlock account for ${person.name}`,
