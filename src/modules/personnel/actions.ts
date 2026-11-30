@@ -71,10 +71,12 @@ export async function getPersons(filters?: {
   isActive?:       boolean
   search?:         string
   assignable?:     boolean   // only people who may receive trainings (no Viewers)
+  excludeId?:      string    // leave this person out (e.g. a trainer cannot assign training to themselves)
 }) {
   const persons = await prisma.person.findMany({
     where: {
       ...(filters?.assignable && { roles: { none: { role: 'VIEWER' as const } } }),
+      ...(filters?.excludeId && { NOT: { id: filters.excludeId } }),
       ...(filters?.isActive !== undefined && { isActive: filters.isActive }),
       ...(filters?.subordinateIds && filters.subordinateIds.length > 0
         ? { id: { in: filters.subordinateIds } }
