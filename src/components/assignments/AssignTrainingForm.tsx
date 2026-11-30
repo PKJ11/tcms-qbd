@@ -121,7 +121,7 @@ export function AssignTrainingForm({ topics, initialTopicId, initialTrigger = 'S
 
     async function fetchPersons() {
       setLoadingPersons(true)
-      const res  = await fetch('/api/personnel?isActive=true&assignable=1')
+      const res  = await fetch('/api/personnel?isActive=true&assignable=1&excludeSelf=1')
       const data = await res.json()
       setPersons(data.persons ?? [])
       setLoadingPersons(false)

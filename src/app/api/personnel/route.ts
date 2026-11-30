@@ -27,6 +27,9 @@ export async function GET(req: NextRequest) {
     isActive,
     search:       searchParams.get('search')        ?? undefined,
     assignable:   searchParams.get('assignable') === '1',
+    // Assign training form: a trainer can never assign training to themselves,
+    // so it asks for the current user to be left out of the list.
+    excludeId:    searchParams.get('excludeSelf') === '1' ? session.user.id : undefined,
   })
 
   return NextResponse.json({ persons })

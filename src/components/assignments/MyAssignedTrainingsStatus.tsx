@@ -102,7 +102,7 @@ export function MyAssignedTrainingsStatus({ canRevert }: { canRevert?: boolean }
   const counts = {
     total:       assignments.length,
     completed:   assignments.filter((a) => a.status === 'COMPLETED').length,
-    inProgress:  assignments.filter((a) => a.status === 'IN_PROGRESS' || a.status === 'NOT_STARTED').length,
+    inProgress:  assignments.filter((a) => a.status === 'IN_PROGRESS').length,
     overdue:     assignments.filter((a) => a.status === 'OVERDUE').length,
   }
 
