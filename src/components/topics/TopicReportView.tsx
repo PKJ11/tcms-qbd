@@ -5,6 +5,7 @@ import { TopicAssignmentsTable, type TopicTrainee } from '@/components/reports/T
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from '@/components/reports/ReportFilterBar'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 const STATUS_OPTIONS = [
   { value: 'COMPLETED',   label: 'Completed' },
@@ -69,7 +70,7 @@ export function TopicReportView({ topicId, canViewAll, directReportIds, teamIds 
 
   function handleExport(format: 'csv' | 'pdf') {
     const params = new URLSearchParams({ topicId, scope: view, format, ...orgFilterParams(orgFilter) })
-    window.open(`/api/reports/topic-completion?${params}`, '_blank')
+    exportWithJustification(`/api/reports/topic-completion?${params}`, { title: `Export Topic Report — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   const scopedCount = view === 'team' ? teamIds.length : view === 'reportees' ? directReportIds.length : null
@@ -154,7 +155,7 @@ export function TopicReportView({ topicId, canViewAll, directReportIds, teamIds 
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              Export CSV
+              Export Excel
             </button>
             <button
               onClick={() => handleExport('pdf')}

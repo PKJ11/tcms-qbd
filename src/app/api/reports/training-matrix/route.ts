@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                  from '@/lib/auth'
 import {
   getTrainingMatrix,
-  convertToCSV,
 } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { resolveScopeFilter }      from '@/lib/subordinates'
+import { readArchivedParam } from '@/lib/archive'
 import { TrainingMatrixPdf }       from '@/modules/reports/pdf/TrainingMatrixPdf'
 import { renderReportPdf }         from '@/modules/reports/pdf/render'
 
@@ -20,6 +22,8 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const format           = searchParams.get('format')
+  const { archived, denied } = readArchivedParam(session.user, searchParams)
+  if (denied) return denied
   const subordinateIds   = await resolveScopeFilter(session.user, searchParams.get('scope'))
   const isOrgWide        = subordinateIds === undefined
   const departmentId     = searchParams.get('departmentId') ?? undefined
@@ -41,6 +45,7 @@ export async function GET(req: NextRequest) {
   }
 
   const matrix = await getTrainingMatrix({
+    archived,
     departmentId,
     unitId:    searchParams.get('unitId')    ?? undefined,
     sectionId: searchParams.get('sectionId') ?? undefined,
@@ -50,7 +55,9 @@ export async function GET(req: NextRequest) {
   })
 
   if (format === 'csv') {
-    if (matrix.length === 0) return new NextResponse('No data', { status: 200 })
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Matrix', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
+    if (matrix.length === 0) return excelResponse(['Employee ID', 'Name', 'Department'], [], 'training-matrix', 'Training Matrix')
 
     const topicNames = matrix[0]?.topics.map((t) => t.topicName) ?? []
     const headers    = ['Employee ID', 'Name', 'Department', ...topicNames]
@@ -62,16 +69,12 @@ export async function GET(req: NextRequest) {
       ...row.topics.map((t) => t.status),
     ])
 
-    const csv = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': 'attachment; filename="training-matrix.csv"',
-      },
-    })
+    return excelResponse(headers, rows, 'training-matrix', 'Training Matrix')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Matrix', format: 'PDF' })
+    if (exportDenied) return exportDenied
     // "Jul-26" style label — matching the physical form's per-month title.
     // Falls back to a "Jul-26 to Aug-26" range if the chosen period spans
     // more than one calendar month.

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                  from '@/lib/auth'
 import {
   getOverdueReport,
-  convertToCSV,
 } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { resolveScopeFilter }      from '@/lib/subordinates'
+import { readArchivedParam } from '@/lib/archive'
 import { formatDate }              from '@/lib/utils'
 import { OverdueReportPdf }        from '@/modules/reports/pdf/OverdueReportPdf'
 import { renderReportPdf }         from '@/modules/reports/pdf/render'
@@ -21,9 +23,12 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const format           = searchParams.get('format')
+  const { archived, denied } = readArchivedParam(session.user, searchParams)
+  if (denied) return denied
   const subordinateIds   = await resolveScopeFilter(session.user, searchParams.get('scope'))
 
   const rows = await getOverdueReport({
+    archived,
     departmentId: searchParams.get('departmentId') ?? undefined,
     unitId:       searchParams.get('unitId')       ?? undefined,
     sectionId:    searchParams.get('sectionId')    ?? undefined,
@@ -31,6 +36,8 @@ export async function GET(req: NextRequest) {
   })
 
   if (format === 'csv') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Overdue Report', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
     const headers = [
       'Employee ID', 'Name', 'Department', 'Section',
       'Manager', 'Topic', 'Trigger', 'Due date', 'Days overdue',
@@ -47,16 +54,12 @@ export async function GET(req: NextRequest) {
       r.assignment.daysOverdue.toString(),
     ])
 
-    const csv = convertToCSV(headers, csvRows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': 'attachment; filename="overdue-report.csv"',
-      },
-    })
+    return excelResponse(headers, csvRows, 'overdue-report', 'Overdue Report')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Overdue Report', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       OverdueReportPdf({
         rows,

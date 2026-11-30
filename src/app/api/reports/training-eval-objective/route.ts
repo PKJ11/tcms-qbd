@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
 import { getSession } from '@/lib/auth'
 import { getTopicsForReport, getTrainingEvalObjective } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
@@ -31,6 +32,8 @@ export async function GET(req: NextRequest) {
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Evaluation (Objective)', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       TrainingEvalObjectivePdf({
         data,

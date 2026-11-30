@@ -7,6 +7,8 @@ import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { OrgFilterBar, EMPTY_ORG_FILTER, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { AttemptMarksModal, type AttemptMark } from './AttemptMarksModal'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 const STATUS_OPTIONS = [
   { value: 'COMPLETED',   label: 'Completed' },
@@ -34,6 +36,25 @@ interface IndexEntry {
   score:       number | null
   outcome:     string | null
   assignedBy:  string
+  trainingType:      string
+  attempts:          AttemptMark[]
+  documents:         { title: string; version: string | null; confirmedAt: string | null }[]
+  questionVersion:   string | null
+  passingPercentage: number | null
+  maxAttempts:       number | null
+}
+
+const TRAINING_TYPE_LABELS: Record<string, string> = {
+  MATERIAL_MCQ:         'Material + MCQ',
+  MATERIAL_ONLY:        'Material only',
+  ACKNOWLEDGEMENT_ONLY: 'Acknowledgement',
+}
+
+const TRIGGER_LABELS: Record<string, string> = {
+  SCHEDULE:         'Schedule',
+  INDUCTION:        'Induction',
+  REFRESHER:        'Refresher',
+  SOP_SELF_READOUT: 'SOP self-readout',
 }
 
 interface Person {
@@ -60,20 +81,25 @@ interface Props {
   roles:     AppRole[]
   scope:     ReportScope
   scopedIds: string[]  // team IDs — unused when scope==='all'
+  archived?: boolean   // archival list — pick from deactivated users only
 }
 
-export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds }: Props) {
+export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds, archived = false }: Props) {
   const [persons,    setPersons]    = useState<Person[]>([])
-  const [selectedId, setSelectedId] = useState(userId)
+  // No "own index" default in archived mode, or for a Viewer (Viewers have no trainings)
+  const isViewerUser = roles.includes('VIEWER')
+  const [selectedId, setSelectedId] = useState(archived || isViewerUser ? '' : userId)
   const [entries,    setEntries]    = useState<IndexEntry[]>([])
-  const [loading,    setLoading]    = useState(true)
+  const [loading,    setLoading]    = useState(!archived && !isViewerUser)
+  const [pickerOpenInit] = useState(archived || isViewerUser)
   const [filters,    setFilters]    = useState<ReportFilters>(EMPTY_REPORT_FILTERS)
 
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(pickerOpenInit)
+  const [marksEntry, setMarksEntry] = useState<IndexEntry | null>(null)
   const [orgFilter,  setOrgFilter]  = useState<OrgFilterValue>(EMPTY_ORG_FILTER)
   const [search,     setSearch]     = useState('')
 
-  const isOrgWide = scope === 'all'
+  const isOrgWide = scope === 'all' || archived
   const canViewOthers = isOrgWide || scopedIds.length > 0
 
   // Load the candidate persons list once — used both to resolve the
@@ -82,7 +108,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
     if (!canViewOthers) return
 
     async function fetchPersons() {
-      const res  = await fetch(`/api/personnel?isActive=true${isOrgWide ? '&scope=all' : ''}`)
+      const res  = await fetch(`/api/personnel?isActive=${archived ? 'false' : 'true'}&assignable=1${isOrgWide ? '&scope=all' : ''}`)
       const data = await res.json()
       const all: Person[] = data.persons ?? []
 
@@ -93,7 +119,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
       setPersons(filtered)
     }
     fetchPersons()
-  }, [canViewOthers, isOrgWide, scopedIds])
+  }, [canViewOthers, isOrgWide, scopedIds, archived])
 
   // Reset selection back to self whenever the scope changes and the
   // previously-selected person falls outside the new scope
@@ -105,7 +131,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
   }, [scope, scopedIds, isOrgWide, selectedId, userId])
 
   const fetchIndex = useCallback(async () => {
-    if (!selectedId) return
+    if (!selectedId) { setEntries([]); setLoading(false); return }
     setLoading(true)
     const res  = await fetch(`/api/reports/training-index/${selectedId}?scope=${scope}`)
     const data = await res.json()
@@ -117,7 +143,8 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
   useEffect(() => { setFilters(EMPTY_REPORT_FILTERS) }, [selectedId])
 
   function handleExport(format: 'csv' | 'pdf') {
-    window.open(`/api/reports/training-index/${selectedId}?scope=${scope}&format=${format}`, '_blank')
+    if (!selectedId) return
+    exportWithJustification(`/api/reports/training-index/${selectedId}?scope=${scope}&format=${format}`, { title: `Export Training Index — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   function selectPerson(personId: string) {
@@ -135,13 +162,13 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
     if (!pickerOpen) return []
     const q = search.trim().toLowerCase()
     return persons
-      .filter((p) => p.id !== userId || isOrgWide)
+      .filter((p) => p.id !== userId || (isOrgWide && !archived))
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.employeeId.toLowerCase().includes(q))
       .filter((p) => !orgFilter.departmentId || p.department?.id === orgFilter.departmentId)
       .filter((p) => !orgFilter.unitId       || p.unit?.id       === orgFilter.unitId)
       .filter((p) => !orgFilter.sectionId    || p.section?.id    === orgFilter.sectionId)
       .slice(0, 8)
-  }, [pickerOpen, persons, search, orgFilter, userId, isOrgWide])
+  }, [pickerOpen, persons, search, orgFilter, userId, isOrgWide, archived])
 
   const filteredEntries = useMemo(() => entries.filter((e: IndexEntry) => matchesReportFilters(filters, {
     name: e.topicName,
@@ -180,7 +207,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}
@@ -209,6 +236,11 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
             {selectedId === userId && (
               <span className="ml-2 text-xs text-gray-400">(your own training index)</span>
             )}
+            {(archived || isViewerUser) && !selectedId && (
+              <span className="ml-2 text-xs text-gray-400">
+                {archived ? 'Search a deactivated user to view their training index' : 'Search a person to view their training index'}
+              </span>
+            )}
           </div>
           {canViewOthers && (
             <button
@@ -223,7 +255,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
 
         {pickerOpen && (
           <div className="mt-3">
-            {selectedId !== userId && (
+            {selectedId !== userId && !archived && !isViewerUser && (
               <button
                 onClick={() => selectPerson(userId)}
                 className="mb-3 px-3 py-1.5 rounded-lg text-xs font-medium border"
@@ -314,7 +346,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
         </div>
       ) : entries.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          No training records found for this person
+          {selectedId ? 'No training records found for this person' : 'No person selected'}
         </div>
       ) : filteredEntries.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">
@@ -340,10 +372,11 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
             )}
           </div>
 
-          <table className="w-full text-sm border-collapse">
+          <div className="overflow-x-auto">
+          <table className="w-full text-sm border-collapse" style={{ minWidth: '1180px' }}>
             <thead>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                {['#', 'Topic', 'Trigger', 'Status', 'Assigned date', 'Due date', 'Completed', 'Score', 'Assigned by'].map((h, i) => (
+                {['#', 'Topic', 'Type', 'Trigger', 'Status', 'Documents studied', 'Attempts', 'Marks', 'Assigned date', 'Due date', 'Completed', 'Assigned by'].map((h, i) => (
                   <th
                     key={h}
                     className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide"
@@ -369,12 +402,15 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
                     <td className="px-4 py-3 text-xs font-medium text-gray-900">
                       {entry.topicName}
                     </td>
+                    <td className="px-4 py-3 text-xs text-gray-700 whitespace-nowrap">
+                      {TRAINING_TYPE_LABELS[entry.trainingType] ?? entry.trainingType}
+                    </td>
                     <td className="px-4 py-3">
                       <span
-                        className="px-2 py-0.5 rounded-full text-xs font-medium"
+                        className="px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
                         style={{ background: '#f5f3ff', color: '#6d28d9' }}
                       >
-                        {entry.trigger}
+                        {TRIGGER_LABELS[entry.trigger] ?? entry.trigger}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -385,6 +421,46 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
                         {entry.status}
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-xs" style={{ minWidth: '200px' }}>
+                      {entry.documents.length === 0 && !entry.questionVersion ? (
+                        <span className="text-gray-400">—</span>
+                      ) : (
+                        <ul className="flex flex-col gap-1">
+                          {entry.documents.map((d, i) => (
+                            <li key={i}>
+                              <span className="text-gray-800">{d.title}</span>
+                              {d.version && <span className="text-gray-400"> · {d.version}</span>}
+                              <div className={d.confirmedAt ? 'text-[11px] text-green-700' : 'text-[11px] text-gray-400'}>
+                                {d.confirmedAt ? `✓ Read ${formatDate(d.confirmedAt)}` : 'Not confirmed'}
+                              </div>
+                            </li>
+                          ))}
+                          {entry.questionVersion && (
+                            <li className="text-[11px] text-gray-500">Questions: {entry.questionVersion}</li>
+                          )}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-700 tabular-nums">
+                      {entry.trainingType === 'MATERIAL_MCQ'
+                        ? (entry.maxAttempts ? `${entry.attempts.length} / ${entry.maxAttempts}` : entry.attempts.length)
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {entry.score !== null && entry.attempts.length > 0 ? (
+                        <button
+                          onClick={() => setMarksEntry(entry)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 -mx-2 rounded-lg hover:bg-gray-100 font-semibold underline decoration-dotted underline-offset-2"
+                          style={{ color: entry.outcome === 'PASS' ? '#166534' : '#dc2626' }}
+                          title="Show attempt-wise marks"
+                        >
+                          {entry.score}%
+                          {entry.attempts.length > 1 && (
+                            <span className="text-[10px] font-medium text-gray-500 no-underline">({entry.attempts.length} attempts)</span>
+                          )}
+                        </button>
+                      ) : '—'}
+                    </td>
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {formatDate(entry.assignedAt)}
                     </td>
@@ -394,16 +470,6 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {entry.completedAt ? formatDate(entry.completedAt) : '—'}
                     </td>
-                    <td className="px-4 py-3 text-xs">
-                      {entry.score !== null ? (
-                        <span
-                          className="font-semibold"
-                          style={{ color: (entry.score ?? 0) >= 80 ? '#166534' : '#dc2626' }}
-                        >
-                          {entry.score}%
-                        </span>
-                      ) : '—'}
-                    </td>
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {entry.assignedBy}
                     </td>
@@ -412,8 +478,19 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds 
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
+
+      <AttemptMarksModal
+        isOpen={!!marksEntry}
+        onClose={() => setMarksEntry(null)}
+        personName={selectedPerson?.name ?? ''}
+        topicName={marksEntry?.topicName ?? ''}
+        attempts={marksEntry?.attempts ?? []}
+        passingPercentage={marksEntry?.passingPercentage}
+        maxAttempts={marksEntry?.maxAttempts}
+      />
     </div>
   )
 }

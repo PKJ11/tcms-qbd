@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse }    from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
 import { getSession }                   from '@/lib/auth'
 import { getQualificationById }         from '@/modules/qualification'
 import { canViewQualificationRecord }   from '@/lib/qualification-access'
 import { QualificationCertificatePdf }  from '@/modules/reports/pdf/QualificationCertificatePdf'
 import { renderReportPdf }              from '@/modules/reports/pdf/render'
 
-// Printable certificate of an approved qualification (after QC sign-off and QA final approval).
+// Printable certificate of an approved qualification (issued only after the
+// final sign-off).
 export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } }
@@ -28,6 +30,11 @@ export async function GET(
       { status: 400 }
     )
   }
+
+  const exportDenied = await requireExportJustification(_req, session.user, {
+    report: 'Qualification Certificate', format: 'PDF', recordId: params.id,
+  })
+  if (exportDenied) return exportDenied
 
   const buffer = await renderReportPdf(
     QualificationCertificatePdf({

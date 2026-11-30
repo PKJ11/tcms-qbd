@@ -93,7 +93,7 @@ async function main() {
   const qcUnit1 = await upsertUnit(deptQC.id, 'Unit-I',  'U1')
   const qcUnit2 = await upsertUnit(deptQC.id, 'Unit-II', 'U2')
 
-  await upsertUnit(deptQA.id, 'Unit-I',  'U1')
+  const qaUnit1 = await upsertUnit(deptQA.id, 'Unit-I',  'U1')
   await upsertUnit(deptQA.id, 'Unit-II', 'U2')
 
   const itUnit1 = await upsertUnit(deptIT.id, 'Unit-I',  'U1')
@@ -149,6 +149,30 @@ async function main() {
   })
 
   console.log('✅ Administrator created — Login: 001 / Qbd@1234')
+
+  // ─── CSV validation test users (Unit-I, no forced password change) ──
+
+  const csvUsers: { employeeId: string; name: string; designation: string; role: AppRole; qc: boolean }[] = [
+    { employeeId: '9001', name: 'CSV_QC_TRAINER', designation: 'QC Trainer', role: 'TRAINER', qc: true  },
+    { employeeId: '9002', name: 'CSV_QC_TRAINEE', designation: 'QC Trainee', role: 'TRAINEE', qc: true  },
+    { employeeId: '9003', name: 'CSV_QA_TRAINER', designation: 'QA Trainer', role: 'TRAINER', qc: false },
+    { employeeId: '9004', name: 'CSV_QA_TRAINEE', designation: 'QA Trainee', role: 'TRAINEE', qc: false },
+  ]
+
+  for (const u of csvUsers) {
+    await upsertPerson({
+      employeeId:   u.employeeId,
+      name:         u.name,
+      email:        `${u.name.toLowerCase().replace(/_/g, '.')}@tcms.internal`,
+      password:     'Qbd@1234',
+      designation:  u.designation,
+      roles:        [u.role],
+      departmentId: u.qc ? deptQC.id : deptQA.id,
+      unitId:       u.qc ? qcUnit1.id : qaUnit1.id,
+    })
+  }
+
+  console.log('✅ CSV users created — 9001 QC Trainer, 9002 QC Trainee, 9003 QA Trainer, 9004 QA Trainee / Qbd@1234')
   console.log('\n🎉 Seeding complete.')
 }
 

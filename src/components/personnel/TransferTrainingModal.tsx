@@ -15,6 +15,7 @@ interface LastAssignment {
 interface ScopedTraining {
   topicId:        string
   name:           string
+  groupName?:     string
   defaultChecked: boolean
   badge:          'completed' | 'active' | null
   lastAssignment: LastAssignment | null
@@ -49,9 +50,10 @@ interface Props {
   onCancel:            () => void
 }
 
+// Same as a new joiner: one month from today
 function defaultDueDate() {
   const d = new Date()
-  d.setDate(d.getDate() + 14)
+  d.setMonth(d.getMonth() + 1)
   return d.toISOString().slice(0, 10)
 }
 
@@ -140,10 +142,10 @@ export function TransferTrainingModal({
         {/* Header */}
         <div className="px-6 pt-6 pb-4" style={{ borderBottom: '1px solid #f3f4f6' }}>
           <h3 className="text-base font-semibold text-gray-900">
-            Fixed trainings for this placement
+            Default topic trainings for this placement
           </h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            This department/unit{targetSectionId ? '/section' : ''} has compulsory trainings.
+            These are the default topic trainings a new joiner of this department/unit{targetSectionId ? '/section' : ''} gets.
             Choose which ones to assign now.
           </p>
         </div>
@@ -165,7 +167,7 @@ export function TransferTrainingModal({
 
           {!loading && !error && trainings.length === 0 && (
             <p className="text-sm text-gray-500 py-6 text-center">
-              No fixed trainings apply to this department/unit/section.
+              No default topic trainings apply to this department/unit/section.
             </p>
           )}
 
@@ -191,6 +193,9 @@ export function TransferTrainingModal({
                     />
                     <div className="flex-1">
                       <div className="text-sm font-medium text-gray-800">{t.name}</div>
+                      {t.groupName && (
+                        <div className="text-xs text-gray-400">Default topics: {t.groupName}</div>
+                      )}
                       {t.badge === 'completed' && t.lastAssignment && (
                         <div className="text-xs mt-0.5" style={{ color: '#dc2626' }}>
                           Already completed

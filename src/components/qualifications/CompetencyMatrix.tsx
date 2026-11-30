@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Person {
   id:         string
@@ -29,6 +30,7 @@ interface Props {
 const CELL_STYLES: Record<string, { bg: string; color: string; label: string }> = {
   APPROVED:    { bg: '#f0fdf4', color: '#166534', label: 'Qualified'   },
   IN_PROGRESS: { bg: '#eff6ff', color: '#1d4ed8', label: 'In progress' },
+  RETURNED:    { bg: '#fffbeb', color: '#b45309', label: 'Returned' },
   INITIATED:   { bg: '#f5f3ff', color: '#6d28d9', label: 'Initiated'   },
   NONE:        { bg: '#f9fafb', color: '#9ca3af', label: '—'           },
 }
@@ -88,7 +90,7 @@ export function CompetencyMatrix({ isOrgWide, isSubScope }: Props) {
           )}
         </div>
         <button
-          onClick={() => window.open('/api/qualifications/matrix?format=pdf', '_blank')}
+          onClick={() => exportWithJustification('/api/qualifications/matrix?format=pdf', { title: 'Export Competency Matrix — PDF' })}
           className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2"
           style={{ borderColor: '#e5e7eb', color: '#374151' }}
         >

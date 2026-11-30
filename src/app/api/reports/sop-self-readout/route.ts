@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession } from '@/lib/auth'
-import { getSopSelfReadoutList, convertToCSV } from '@/modules/reports'
+import { getSopSelfReadoutList } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { resolveScopeFilter } from '@/lib/subordinates'
 import { formatDate } from '@/lib/utils'
@@ -23,6 +25,8 @@ export async function GET(req: NextRequest) {
   const data = await getSopSelfReadoutList({ subordinateIds })
 
   if (format === 'csv') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'List of SOPs Self Readout', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
     const headers = ['Sr. No.', 'Title', 'SOP read on (Date)', 'Emp. Name', 'Date of Trainee']
     const rows    = data.rows.map((r, i) => [
       String(i + 1),
@@ -31,16 +35,12 @@ export async function GET(req: NextRequest) {
       r.empName,
       r.completedAt ? formatDate(r.completedAt) : 'N/A',
     ])
-    const csv = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': 'attachment; filename="list-of-sops-self-readout.csv"',
-      },
-    })
+    return excelResponse(headers, rows, 'list-of-sops-self-readout', 'SOP Self Readout')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'List of SOPs Self Readout', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       SopSelfReadoutPdf({
         rows:           data.rows,

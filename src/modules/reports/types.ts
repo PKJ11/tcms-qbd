@@ -35,9 +35,16 @@ export interface TrainingIndexEntry {
   dueDate:         Date
   startedAt:       Date | null
   completedAt:     Date | null
-  score?:          number | null
-  outcome?:        string | null
+  score?:          number | null   // latest attempt
+  outcome?:        string | null   // latest attempt
   assignedBy:      string
+  // ── Screen/CSV only (not on the Training Index PDF) ──
+  trainingType:      string        // MATERIAL_MCQ | MATERIAL_ONLY | ACKNOWLEDGEMENT_ONLY
+  attempts:          { attemptNo: number; score: number; outcome: string; submittedAt: Date }[]
+  documents:         { title: string; version: string | null; confirmedAt: Date | null }[]
+  questionVersion:   string | null
+  passingPercentage: number | null // topic's pass mark (MCQ topics)
+  maxAttempts:       number | null
 }
 
 export interface OverdueReportRow {
@@ -66,11 +73,12 @@ export interface QualificationStatusRow {
     employeeId: string
     department: string | null
   }
-  technique:   string
+  technique:   string          // technique name, or "Analytical Data Review" for a reviewer qualification
   status:      string
   outcome:     string | null
   approvedAt:  Date | null
   certNumber:  string | null
+  reviewedBy:  string | null   // name of the person who gave the final sign-off
 }
 
 export interface TopicCompletionReport {
@@ -139,11 +147,15 @@ export interface TrainingCalendarRowDTO {
   isTopic: boolean
   // 12 booleans, index 0 = January … index 11 = December.
   months: boolean[]
+  // Per month: set once a trainer confirmed the planned training was given
+  completions: ({ at: Date; by: string } | null)[]
 }
 
 export interface TrainingCalendarData {
-  year: number
-  rows: TrainingCalendarRowDTO[]
+  year:       number
+  department: { id: string; name: string }
+  unit:       { id: string; name: string }
+  rows:       TrainingCalendarRowDTO[]
 }
 
 // ── Training Evaluation Sheet for Objective Questions (form QbD/QA/F/007-05) ──

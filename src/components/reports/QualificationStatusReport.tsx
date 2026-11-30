@@ -6,10 +6,12 @@ import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 const STATUS_OPTIONS = [
   { value: 'INITIATED',   label: 'Initiated' },
   { value: 'IN_PROGRESS', label: 'In progress' },
+  { value: 'RETURNED',    label: 'Returned for changes' },
   { value: 'APPROVED',    label: 'Approved' },
   { value: 'REVOKED',     label: 'Revoked' },
 ]
@@ -21,6 +23,7 @@ interface QualRow {
   outcome:     string | null
   approvedAt:  string | null
   certNumber:  string | null
+  reviewedBy:  string | null
 }
 
 const DATE_FILTERS: DateFilterConfig[] = [
@@ -30,11 +33,20 @@ const DATE_FILTERS: DateFilterConfig[] = [
 const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   INITIATED:   { bg: '#f5f3ff', color: '#6d28d9' },
   IN_PROGRESS: { bg: '#eff6ff', color: '#1d4ed8' },
+  RETURNED:    { bg: '#fffbeb', color: '#b45309' },
   APPROVED:    { bg: '#f0fdf4', color: '#166534' },
   REVOKED:     { bg: '#f9fafb', color: '#6b7280' },
 }
 
-export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportScope; orgFilter: OrgFilterValue }) {
+export function QualificationStatusReport({
+  scope, orgFilter, kind = 'ANALYST', archived = false,
+}: {
+  scope:     ReportScope
+  orgFilter: OrgFilterValue
+  kind?:     'ANALYST' | 'REVIEWER'
+  archived?: boolean   // archival list — deactivated users only
+}) {
+  const isReviewer = kind === 'REVIEWER'
   const [rows,    setRows]    = useState<QualRow[]>([])
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState<ReportFilters>(EMPTY_REPORT_FILTERS)
@@ -44,6 +56,8 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
     setLoading(true)
     const params = new URLSearchParams({
       scope,
+      type: kind,
+      ...(archived ? { archived: '1' } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...orgFilterParams(orgFilter),
     })
@@ -51,7 +65,7 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
     const data   = await res.json()
     setRows(data.rows ?? [])
     setLoading(false)
-  }, [filters.status, scope, orgFilter])
+  }, [filters.status, scope, orgFilter, kind, archived])
 
   useEffect(() => { fetchRows() }, [fetchRows])
 
@@ -59,10 +73,12 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
     const params = new URLSearchParams({
       scope,
       format,
+      type: kind,
+      ...(archived ? { archived: '1' } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...orgFilterParams(orgFilter),
     })
-    window.open(`/api/reports/qualification-status?${params}`, '_blank')
+    exportWithJustification(`/api/reports/qualification-status?${params}`, { title: `Export ${isReviewer ? 'Reviewer' : 'Analyst'} Qualification Status — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   const filteredRows = useMemo(() => rows.filter((row) => matchesReportFilters(filters, {
@@ -76,7 +92,10 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
     <div>
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-sm font-semibold text-gray-700">Qualification Status Board</h2>
+          <h2 className="text-sm font-semibold text-gray-700">
+            {isReviewer ? 'Reviewer Qualification Status' : 'Analyst Qualification Status'}
+            {archived && <span className="ml-2 text-xs font-medium text-gray-400">· Archived</span>}
+          </h2>
           <p className="text-xs text-gray-400 mt-0.5">
             {filteredRows.length} record{filteredRows.length !== 1 ? 's' : ''}
             {!isOrgWide && (
@@ -100,7 +119,7 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}
@@ -127,7 +146,7 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
         </div>
       ) : rows.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">
-          No qualification records found
+          {archived ? 'No archived qualification records' : 'No qualification records found'}
         </div>
       ) : filteredRows.length === 0 ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-400">
@@ -141,7 +160,10 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-                {['Person', 'Technique', 'Status', 'Approved', 'Certificate'].map((h) => (
+                {(isReviewer
+                  ? ['Person', 'Status', 'Reviewed by', 'Approved', 'Certificate']
+                  : ['Person', 'Technique', 'Status', 'Approved', 'Certificate']
+                ).map((h) => (
                   <th
                     key={h}
                     className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide"
@@ -168,9 +190,11 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
                         <div className="text-xs text-gray-400">{row.person.department}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs font-medium text-gray-700">
-                      {row.technique}
-                    </td>
+                    {!isReviewer && (
+                      <td className="px-4 py-3 text-xs font-medium text-gray-700">
+                        {row.technique}
+                      </td>
+                    )}
                     <td className="px-4 py-3">
                       <span
                         className="px-2 py-0.5 rounded-full text-xs font-semibold"
@@ -179,6 +203,11 @@ export function QualificationStatusReport({ scope, orgFilter }: { scope: ReportS
                         {row.status}
                       </span>
                     </td>
+                    {isReviewer && (
+                      <td className="px-4 py-3 text-xs text-gray-700">
+                        {row.reviewedBy ?? '—'}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {row.approvedAt ? formatDate(row.approvedAt) : '—'}
                     </td>

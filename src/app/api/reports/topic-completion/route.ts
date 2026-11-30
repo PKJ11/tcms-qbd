@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession } from '@/lib/auth'
-import { getTopicsForReport, getTopicCompletionReport, convertToCSV } from '@/modules/reports'
+import { getTopicsForReport, getTopicCompletionReport } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { resolveScopeFilter } from '@/lib/subordinates'
 import { formatDate } from '@/lib/utils'
@@ -44,6 +46,8 @@ export async function GET(req: NextRequest) {
   }
 
   if (format === 'csv') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Topic Completion Report', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
     const headers = ['Topic', 'Employee ID', 'Trainee', 'Status', 'Assigned', 'Due', 'Completed', 'Assigned by', 'Questions version', 'Material version(s)']
     const rows = report.trainees.map((t) => [
       report.topicName,
@@ -57,16 +61,12 @@ export async function GET(req: NextRequest) {
       t.questionBankVersionLabel ?? '',
       t.materialVersionLabels.join('; '),
     ])
-    const csv = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': `attachment; filename="topic-completion-${report.topicName}.csv"`,
-      },
-    })
+    return excelResponse(headers, rows, `topic-completion-${report.topicName}`, 'Topic Completion')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Topic Completion Report', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       TopicCompletionPdf({
         report,

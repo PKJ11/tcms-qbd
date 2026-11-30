@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                from '@/lib/auth'
-import { getTrainingAttendanceRecord, convertToCSV } from '@/modules/reports'
+import { getTrainingAttendanceRecord } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole }   from '@/lib/permissions'
 import { resolveScopeFilter }        from '@/lib/subordinates'
+import { readArchivedParam } from '@/lib/archive'
 import { formatDate }                from '@/lib/utils'
 import { TrainingAttendancePdf }     from '@/modules/reports/pdf/TrainingAttendancePdf'
 import { renderReportPdf }           from '@/modules/reports/pdf/render'
@@ -18,6 +21,8 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const format         = searchParams.get('format')
+  const { archived, denied } = readArchivedParam(session.user, searchParams)
+  if (denied) return denied
   const topicId        = searchParams.get('topicId')
   const dateParam       = searchParams.get('date') || undefined
   const subordinateIds  = await resolveScopeFilter(session.user, searchParams.get('scope'))
@@ -39,6 +44,7 @@ export async function GET(req: NextRequest) {
   let record
   try {
     record = await getTrainingAttendanceRecord({
+      archived,
       topicId,
       date: dateParam,
       subordinateIds,
@@ -50,6 +56,8 @@ export async function GET(req: NextRequest) {
   }
 
   if (format === 'csv') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Attendance Record', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
     const headers = ['Sr. No', 'Name of Trainee', 'Department', 'Assigned on', 'Sign/Date']
     const rows    = record.attendees.map((a, i) => [
       String(i + 1),
@@ -58,16 +66,12 @@ export async function GET(req: NextRequest) {
       formatDate(a.assignedAt),
       a.completedAt ? formatDate(a.completedAt) : '',
     ])
-    const csv     = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': 'attachment; filename="training-attendance.csv"',
-      },
-    })
+    return excelResponse(headers, rows, 'training-attendance', 'Training Attendance')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Attendance Record', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       TrainingAttendancePdf({
         record,

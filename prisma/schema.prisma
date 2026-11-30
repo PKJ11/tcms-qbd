@@ -69,9 +69,18 @@ enum AssessmentOutcome {
   NEEDS_RETRAINING
 }
 
+// ANALYST — technique competency of an analyst (QC sign-off + QA approval).
+// REVIEWER — Analytical Data Review qualification of a QA person (one QA
+// Trainer sign-off); carries no technique.
+enum QualificationType {
+  ANALYST
+  REVIEWER
+}
+
 enum QualStatus {
   INITIATED
   IN_PROGRESS
+  RETURNED // sent back to the creator for changes; resubmission restarts approval from step 1
   APPROVED
   EXPIRED
   REVOKED
@@ -181,7 +190,8 @@ model Department {
   persons     Person[]
   techniques  Technique[]
   topicScopes TopicScope[]
-  topicGroups TopicGroup[]
+  defaultTopicLists DefaultTopicList[]
+  trainingCalendarRows TrainingCalendarRow[]
 
   @@map("departments")
 }
@@ -200,7 +210,8 @@ model Unit {
   sections    Section[]
   persons     Person[]
   topicScopes TopicScope[]
-  topicGroups TopicGroup[]
+  defaultTopicLists DefaultTopicList[]
+  trainingCalendarRows TrainingCalendarRow[]
 
   @@unique([departmentId, code])
   @@map("units")
@@ -219,7 +230,7 @@ model Section {
   unit        Unit         @relation(fields: [unitId], references: [id])
   persons     Person[]
   topicScopes TopicScope[]
-  topicGroups TopicGroup[]
+  defaultTopicLists DefaultTopicList[]
 
   @@unique([unitId, code])
   @@map("sections")
@@ -320,6 +331,9 @@ model Person {
   assignedSignatories         SignatoryEntry[]      @relation("SignatoryAssignedTo")
   signatoryAssignmentsMade    SignatoryEntry[]      @relation("SignatoryAssignedBy")
   uploadedDocuments           ScannedDocument[]
+  removedDocuments            ScannedDocument[]     @relation("scannedDocRemover")
+  qualificationReturns        QualificationReturn[] @relation("qualReturnedBy")
+  qualificationReturnsResolved QualificationReturn[] @relation("qualReturnResolvedBy")
   issuedCertificates          Certificate[]         @relation("issuer")
   personCertificates          Certificate[]         @relation("certPerson")
   notifications               Notification[]
@@ -339,11 +353,12 @@ model Person {
   testResultsExecuted         TestResult[]          @relation("testResultExecutor")
   topicAccessGranted          TopicCollaborator[]   @relation("topicCollaboratorPerson")
   topicAccessAddedBy          TopicCollaborator[]   @relation("topicCollaboratorAddedBy")
-  topicGroupsCreated          TopicGroup[]          @relation("topicGroupCreator")
+  defaultTopicListsCreated          DefaultTopicList[]          @relation("defaultTopicListCreator")
   topicFoldersCreated         TopicFolder[]         @relation("topicFolderCreator")
   workDrafts                  WorkDraft[]
   trainingCalendarRowsCreated TrainingCalendarRow[]  @relation("trainingCalendarRowCreator")
   trainingCalendarMarks       TrainingCalendarMark[] @relation("trainingCalendarMarkMarker")
+  trainingCalendarCompletions TrainingCalendarMark[] @relation("trainingCalendarMarkCompleter")
 
   @@map("persons")
 }
@@ -373,7 +388,7 @@ model TrainingTopic {
   assignments  TrainingAssignment[]
   refreshers   RefresherTrigger[]
   collaborators TopicCollaborator[]
-  groupItems   TopicGroupItem[]
+  defaultTopicItems   DefaultTopicItem[]
   calendarRows TrainingCalendarRow[]
   folderItems  TopicFolderItem[]
 
@@ -382,7 +397,7 @@ model TrainingTopic {
 
 // Purely organisational folders for the Training Topics page (e.g. "IT",
 // "Induction", "Schedule", "Common Training"). A topic can sit in several
-// folders at once. Unlike TopicGroup, a folder never drives assignment.
+// folders at once. Unlike DefaultTopicList, a folder never drives assignment.
 // createdById is null for the system folders seeded by the migration.
 model TopicFolder {
   id          String   @id @default(cuid())
@@ -450,16 +465,16 @@ model TopicScope {
 }
 
 // Trainer-curated bundle of topics for their own unit ("their team") —
-// built via the drag-and-drop "Topic Group" builder. A trainer may only
+// built via the drag-and-drop "Default Topics" builder. A trainer may only
 // create groups scoped to their own department+unit; sectionId is optional
 // and narrows a group to a single section for extra/section-specific
 // training on top of the unit-wide groups (sectionId null = whole unit).
 // Every active person who joins matches every group where sectionId is
 // null OR equals their own section — so unit-wide + their section's extra
 // groups both apply. Auto-assigned as INDUCTION training, due
-// `joiningDate + 1 month`. See autoAssignTopicGroupInduction() in
+// `joiningDate + 1 month`. See autoAssignDefaultTopicsInduction() in
 // modules/assignments/actions.ts.
-model TopicGroup {
+model DefaultTopicList {
   id           String   @id @default(cuid())
   name         String
   departmentId String
@@ -476,24 +491,24 @@ model TopicGroup {
   department Department       @relation(fields: [departmentId], references: [id])
   unit       Unit?            @relation(fields: [unitId], references: [id])
   section    Section?         @relation(fields: [sectionId], references: [id])
-  createdBy  Person           @relation("topicGroupCreator", fields: [createdById], references: [id])
-  items      TopicGroupItem[]
+  createdBy  Person           @relation("defaultTopicListCreator", fields: [createdById], references: [id])
+  items      DefaultTopicItem[]
 
-  @@map("topic_groups")
+  @@map("default_topic_lists")
 }
 
-model TopicGroupItem {
+model DefaultTopicItem {
   id        String   @id @default(cuid())
-  groupId   String
+  listId   String
   topicId   String
   position  Int      @default(0)
   createdAt DateTime @default(now())
 
-  group TopicGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  list DefaultTopicList    @relation(fields: [listId], references: [id], onDelete: Cascade)
   topic TrainingTopic @relation(fields: [topicId], references: [id])
 
-  @@unique([groupId, topicId])
-  @@map("topic_group_items")
+  @@unique([listId, topicId])
+  @@map("default_topic_items")
 }
 
 // ─────────────────────────────────────────────
@@ -511,16 +526,23 @@ model TrainingCalendarRow {
   // — they follow the topic.
   topicId      String?
   title        String
+  // Each department + unit keeps its own calendar sheet
+  departmentId String?
+  unitId       String?
   orderIndex   Int      @default(0)
   createdById  String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   topic      TrainingTopic?         @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  department Department?            @relation(fields: [departmentId], references: [id])
+  unit       Unit?                  @relation(fields: [unitId], references: [id])
   createdBy  Person?                @relation("trainingCalendarRowCreator", fields: [createdById], references: [id])
   marks      TrainingCalendarMark[]
 
-  @@unique([topicId])
+  // A topic appears once per department + unit calendar
+  @@unique([departmentId, unitId, topicId])
+  @@index([departmentId, unitId])
   @@map("training_calendar_rows")
 }
 
@@ -531,9 +553,15 @@ model TrainingCalendarMark {
   month      Int // 1–12
   markedById String
   createdAt  DateTime @default(now())
+  // Trainer confirms the planned training was given ("Yes, completed")
+  completedAt   DateTime?
+  completedById String?
+  // Last reminder slot sent (e.g. "2026-02-27-AM") — one reminder per slot
+  lastReminderSlot String?
 
-  row      TrainingCalendarRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
-  markedBy Person              @relation("trainingCalendarMarkMarker", fields: [markedById], references: [id])
+  row         TrainingCalendarRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
+  markedBy    Person              @relation("trainingCalendarMarkMarker", fields: [markedById], references: [id])
+  completedBy Person?             @relation("trainingCalendarMarkCompleter", fields: [completedById], references: [id])
 
   @@unique([rowId, year, month])
   @@map("training_calendar_marks")
@@ -838,9 +866,10 @@ model Technique {
 }
 
 model QualificationRecord {
-  id                String       @id @default(cuid())
+  id                String            @id @default(cuid())
+  type              QualificationType @default(ANALYST)
   personId          String
-  techniqueId       String
+  techniqueId       String? // null for REVIEWER qualifications
   status            QualStatus   @default(INITIATED)
   outcome           QualOutcome?
   performedOn       DateTime?
@@ -854,15 +883,17 @@ model QualificationRecord {
   updatedAt         DateTime     @updatedAt
 
   person           Person                @relation("qualifiedPerson", fields: [personId], references: [id])
-  technique        Technique             @relation(fields: [techniqueId], references: [id])
+  technique        Technique?            @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
   supervisor       Person?               @relation("supervisor", fields: [supervisorId], references: [id])
   initiatedBy      Person                @relation("initiator", fields: [initiatedById], references: [id])
   previousQual     QualificationRecord?  @relation("requalification", fields: [requalificationOf], references: [id])
   nextQuals        QualificationRecord[] @relation("requalification")
   signatories      SignatoryEntry[]
   scannedDocuments ScannedDocument[]
+  returns          QualificationReturn[]
   certificate      Certificate?
 
+  @@index([type])
   @@map("qualification_records")
 }
 
@@ -898,11 +929,38 @@ model ScannedDocument {
   description     String
   uploadedById    String
   uploadedAt      DateTime @default(now())
+  // Removed from the active evidence (soft delete) — kept for history/audit
+  removedAt       DateTime?
+  removedById     String?
+  removedReason   String?
 
   qualification QualificationRecord @relation(fields: [qualificationId], references: [id])
   uploadedBy    Person              @relation(fields: [uploadedById], references: [id])
+  removedBy     Person?             @relation("scannedDocRemover", fields: [removedById], references: [id])
 
   @@map("scanned_documents")
+}
+
+// One row per "return for changes": who returned it at which step, why, and
+// what must change; filled in again when the creator resubmits.
+model QualificationReturn {
+  id              String    @id @default(cuid())
+  qualificationId String
+  stepOrder       Int
+  returnedById    String
+  returnedAt      DateTime  @default(now())
+  justification   String
+  changesRequired String
+  resolvedAt      DateTime?
+  resolvedById    String?
+  resubmitNote    String?
+
+  qualification QualificationRecord @relation(fields: [qualificationId], references: [id])
+  returnedBy    Person              @relation("qualReturnedBy", fields: [returnedById], references: [id])
+  resolvedBy    Person?             @relation("qualReturnResolvedBy", fields: [resolvedById], references: [id])
+
+  @@index([qualificationId])
+  @@map("qualification_returns")
 }
 
 model Certificate {

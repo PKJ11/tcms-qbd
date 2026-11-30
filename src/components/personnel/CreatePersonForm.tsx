@@ -7,6 +7,7 @@ import { useWorkDraft } from '@/hooks/useWorkDraft'
 import { PERSONNEL_NEW_DRAFT_KEY, PERSONNEL_NEW_DRAFT_SCHEMA } from '@/lib/work-drafts'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import type { AppRole } from '@/lib/types'
+import { isManagerOptional, MANAGER_REQUIRED_MESSAGE } from '@/modules/personnel/schema'
 
 interface Section    { id: string; name: string; code: string }
 interface Unit       { id: string; name: string; code: string; sections: Section[] }
@@ -184,6 +185,9 @@ export function CreatePersonForm({ departments }: Props) {
     [employeeType]
   )
 
+  // Reporting manager is compulsory unless the person gets Viewer access
+  const managerOptional = employeeType !== 'GUEST' && isManagerOptional(roles)
+
   function handleSubmitClick(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -205,6 +209,11 @@ export function CreatePersonForm({ departments }: Props) {
 
     if ((employeeType === 'QBD' || employeeType === 'CONTRACTUAL') && roles.length === 0) {
       setError('Select at least one role.')
+      return
+    }
+
+    if (!managerOptional && !form.managerId) {
+      setError(MANAGER_REQUIRED_MESSAGE)
       return
     }
 
@@ -525,7 +534,9 @@ export function CreatePersonForm({ departments }: Props) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
               Reporting Manager
-              <span className="text-gray-400 font-normal ml-1">(optional)</span>
+              {managerOptional
+                ? <span className="text-gray-400 font-normal ml-1">(optional for Viewer access)</span>
+                : <span className="text-red-500"> *</span>}
             </label>
             <select
               name="managerId"

@@ -143,7 +143,7 @@ export function useAssignmentTree(departments: DepartmentNode[]) {
     const promise = (async (): Promise<UnitPersonsCache> => {
       setUnitPersons((prev) => ({ ...prev, [unitId]: { status: 'loading', sectioned: {}, unsectioned: [] } }))
       try {
-        const res  = await fetch(`/api/personnel?unitId=${unitId}&isActive=true&scope=all`)
+        const res  = await fetch(`/api/personnel?unitId=${unitId}&isActive=true&scope=all&assignable=1`)
         const data = await res.json()
         const persons: PersonLite[] = (data.persons ?? []).map((p: {
           id: string; name: string; employeeId: string; designation: string

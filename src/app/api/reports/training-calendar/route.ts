@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                from '@/lib/auth'
 import {
   getTrainingCalendar,
@@ -7,7 +9,8 @@ import {
   renameTrainingCalendarRow,
   deleteTrainingCalendarRow,
   setTrainingCalendarMark,
-  convertToCSV,
+  setTrainingCalendarCompletion,
+  importPreviousYearCalendar,
 } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole, hasRole } from '@/lib/permissions'
 import { formatDate }              from '@/lib/utils'
@@ -33,34 +36,52 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
 
+  // Every calendar belongs to one department + unit
+  const departmentId = searchParams.get('departmentId') ?? ''
+  const unitId       = searchParams.get('unitId') ?? ''
+  if (!departmentId || !unitId) {
+    if (searchParams.get('format')) {
+      return NextResponse.json({ message: 'Select a department and unit first' }, { status: 400 })
+    }
+    return NextResponse.json({ data: null, topics: [], needsFilters: true })
+  }
+
   // ?addable=1 → the "Add topics" picker: every Active/Pending topic, each
-  // flagged with whether it is already on the calendar.
+  // flagged with whether it is already on this department + unit calendar.
   if (searchParams.get('addable')) {
-    const topics = await getAddableTopics()
+    const topics = await getAddableTopics({ departmentId, unitId })
     return NextResponse.json({ topics })
   }
 
   const year   = parseYear(searchParams.get('year'))
   const format = searchParams.get('format')
-  const data   = await getTrainingCalendar({ year })
+  let data
+  try {
+    data = await getTrainingCalendar({ year, departmentId, unitId })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not load the calendar'
+    return NextResponse.json({ message }, { status: 400 })
+  }
+  const fileBase = `training-calendar-${data.department.name}-${data.unit.name}-${year}`
+    .replace(/[^A-Za-z0-9-]+/g, '-')
 
   if (format === 'csv') {
-    const headers = ['Sr. No.', 'Topic of Training', ...MONTHS]
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Calendar', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
+    const headers = ['Department', 'Unit', 'Sr. No.', 'Topic of Training', ...MONTHS]
     const rows    = data.rows.map((r, i) => [
+      data.department.name,
+      data.unit.name,
       String(i + 1),
       r.title,
-      ...r.months.map((on) => (on ? 'X' : '')),
+      ...r.months.map((on, i) => (r.completions[i] ? 'Completed' : on ? 'X' : '')),
     ])
-    const csv = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': `attachment; filename="training-calendar-${year}.csv"`,
-      },
-    })
+    return excelResponse(headers, rows, `${fileBase}`, 'Training Calendar')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Calendar', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       TrainingCalendarPdf({
         data,
@@ -71,7 +92,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(buffer, {
       headers: {
         'Content-Type':        'application/pdf',
-        'Content-Disposition': `attachment; filename="training-calendar-${year}.pdf"`,
+        'Content-Disposition': `attachment; filename="${fileBase}.pdf"`,
       },
     })
   }
@@ -95,11 +116,14 @@ export async function POST(req: NextRequest) {
   try {
     switch (action) {
       case 'addTopics': {
-        if (!Array.isArray(body.topicIds)) {
-          return NextResponse.json({ message: 'topicIds[] is required' }, { status: 400 })
+        if (!Array.isArray(body.topicIds) || !body.departmentId || !body.unitId) {
+          return NextResponse.json({ message: 'topicIds[], departmentId and unitId are required' }, { status: 400 })
         }
         const { added } = await addTrainingCalendarTopics({
-          topicIds: body.topicIds,
+          topicIds:     body.topicIds,
+          departmentId: body.departmentId,
+          unitId:       body.unitId,
+          actorId:      session.user.id,
         })
         return NextResponse.json({ added }, { status: 201 })
       }
@@ -132,6 +156,33 @@ export async function POST(req: NextRequest) {
           actorId: session.user.id,
         })
         return NextResponse.json({ ok: true })
+      }
+
+      case 'setCompleted': {
+        if (!body.rowId || typeof body.month !== 'number' || typeof body.completed !== 'boolean') {
+          return NextResponse.json({ message: 'rowId, month and completed are required' }, { status: 400 })
+        }
+        await setTrainingCalendarCompletion({
+          rowId:     body.rowId,
+          year:      parseYear(String(body.year)),
+          month:     body.month,
+          completed: body.completed,
+          actorId:   session.user.id,
+        })
+        return NextResponse.json({ ok: true })
+      }
+
+      case 'importPreviousYear': {
+        if (!body.departmentId || !body.unitId) {
+          return NextResponse.json({ message: 'departmentId and unitId are required' }, { status: 400 })
+        }
+        const { imported } = await importPreviousYearCalendar({
+          departmentId: body.departmentId,
+          unitId:       body.unitId,
+          year:         parseYear(String(body.year)),
+          actorId:      session.user.id,
+        })
+        return NextResponse.json({ imported })
       }
 
       default:

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Topic { id: string; name: string }
 
@@ -25,7 +26,7 @@ interface Record_ {
   attendees:    Attendee[]
 }
 
-export function TrainingAttendanceRecord({ scope }: { scope: ReportScope }) {
+export function TrainingAttendanceRecord({ scope, archived = false }: { scope: ReportScope; archived?: boolean }) {
   const [topics,  setTopics]  = useState<Topic[]>([])
   const [topicId, setTopicId] = useState('')
   const [record,  setRecord]  = useState<Record_ | null>(null)
@@ -44,18 +45,18 @@ export function TrainingAttendanceRecord({ scope }: { scope: ReportScope }) {
   const fetchRecord = useCallback(async () => {
     if (!hasRequiredFilters) { setRecord(null); return }
     setLoading(true)
-    const params = new URLSearchParams({ scope, topicId })
+    const params = new URLSearchParams({ scope, topicId, ...(archived ? { archived: '1' } : {}), })
     const res  = await fetch(`/api/reports/training-attendance?${params}`)
     const data = await res.json()
     setRecord(data.record ?? null)
     setLoading(false)
-  }, [scope, topicId, hasRequiredFilters])
+  }, [scope, topicId, hasRequiredFilters, archived])
 
   useEffect(() => { fetchRecord() }, [fetchRecord])
 
   function handleExport(format: 'csv' | 'pdf') {
-    const params = new URLSearchParams({ scope, topicId, format })
-    window.open(`/api/reports/training-attendance?${params}`, '_blank')
+    const params = new URLSearchParams({ scope, topicId, format, ...(archived ? { archived: '1' } : {}), })
+    exportWithJustification(`/api/reports/training-attendance?${params}`, { title: `Export Training Attendance Record — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   return (
@@ -81,7 +82,7 @@ export function TrainingAttendanceRecord({ scope }: { scope: ReportScope }) {
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     role:         searchParams.get('role')          ?? undefined,
     isActive,
     search:       searchParams.get('search')        ?? undefined,
+    assignable:   searchParams.get('assignable') === '1',
   })
 
   return NextResponse.json({ persons })

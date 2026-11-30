@@ -5,6 +5,7 @@ import type { ReportScope } from './ReportsHub'
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { formatDate } from '@/lib/utils'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 const STATUS_OPTIONS = [
   { value: 'COMPLETED',    label: 'Completed' },
@@ -34,7 +35,7 @@ const STATUS_CELL: Record<string, { bg: string; color: string; label: string }> 
   NOT_ASSIGNED: { bg: '#f9fafb', color: '#9ca3af', label: '—'         },
 }
 
-export function TrainingMatrixReport({ scope, orgFilter }: { scope: ReportScope; orgFilter: OrgFilterValue }) {
+export function TrainingMatrixReport({ scope, orgFilter, archived = false }: { scope: ReportScope; orgFilter: OrgFilterValue; archived?: boolean }) {
   const [matrix,   setMatrix]   = useState<MatrixRow[]>([])
   const [loading,  setLoading]  = useState(false)
   const [filters,  setFilters]  = useState<ReportFilters>(EMPTY_REPORT_FILTERS)
@@ -50,18 +51,18 @@ export function TrainingMatrixReport({ scope, orgFilter }: { scope: ReportScope;
   const fetchMatrix = useCallback(async () => {
     if (!hasRequiredFilters) { setMatrix([]); return }
     setLoading(true)
-    const params = new URLSearchParams({ scope, from: fromDate, to: toDate, ...orgFilterParams(orgFilter) })
+    const params = new URLSearchParams({ scope, from: fromDate, to: toDate, ...(archived ? { archived: '1' } : {}), ...orgFilterParams(orgFilter) })
     const res  = await fetch(`/api/reports/training-matrix?${params}`)
     const data = await res.json()
     setMatrix(data.matrix ?? [])
     setLoading(false)
-  }, [scope, orgFilter, fromDate, toDate, hasRequiredFilters])
+  }, [scope, orgFilter, fromDate, toDate, hasRequiredFilters, archived])
 
   useEffect(() => { fetchMatrix() }, [fetchMatrix])
 
   function handleExport(format: 'csv' | 'pdf') {
-    const params = new URLSearchParams({ scope, format, from: fromDate, to: toDate, ...orgFilterParams(orgFilter) })
-    window.open(`/api/reports/training-matrix?${params}`, '_blank')
+    const params = new URLSearchParams({ scope, format, from: fromDate, to: toDate, ...(archived ? { archived: '1' } : {}), ...orgFilterParams(orgFilter) })
+    exportWithJustification(`/api/reports/training-matrix?${params}`, { title: `Export Training Matrix — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   const topics = matrix[0]?.topics ?? []
@@ -109,7 +110,7 @@ export function TrainingMatrixReport({ scope, orgFilter }: { scope: ReportScope;
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

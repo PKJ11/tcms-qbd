@@ -39,7 +39,7 @@ export interface QualificationListItem {
     name: string
     code: string
     type: TechniqueType
-  }
+  } | null   // null for REVIEWER qualifications
   supervisor: {
     id:   string
     name: string
@@ -85,14 +85,14 @@ export interface EligibleSignatory {
 
 export interface CreateTechniqueInput {
   name:         string
-  code:         string
   type:         TechniqueType
   departmentId: string
 }
 
 export interface CreateQualificationInput {
+  type?:        'ANALYST' | 'REVIEWER'
   personId:     string
-  techniqueId:  string
+  techniqueId?: string
   performedOn:  string
-  supervisorId: string
+  supervisorId?: string
 }

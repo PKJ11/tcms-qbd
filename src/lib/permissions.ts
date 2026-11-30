@@ -17,7 +17,7 @@ export const PERMISSIONS = {
   ASSIGN_TRAINING:      ['TRAINER', 'GUEST_TRAINER'],
   APPROVE_CONTENT:      ['TRAINER', 'GUEST_TRAINER'],
   MANAGE_REFRESHER:     ['TRAINER', 'GUEST_TRAINER'],
-  MANAGE_TOPIC_GROUPS:  ['TRAINER', 'GUEST_TRAINER'],
+  MANAGE_DEFAULT_TOPICS:  ['TRAINER', 'GUEST_TRAINER'],
   MANAGE_QUALIFICATIONS: ['TRAINER', 'GUEST_TRAINER'],
   ATTEND_TRAINING:      ['TRAINEE'],
   VIEW_REPORTS:         ['ADMINISTRATOR', 'VIEWER', 'TRAINER', 'GUEST_TRAINER'],
@@ -53,6 +53,29 @@ export function canSignQcStep(user: QualificationUser): boolean {
 export function canSignQaStep(user: QualificationUser): boolean {
   return user.departmentCode === 'QA' && hasRole(user, 'TRAINER')
 }
+
+// Reviewer (Analytical Data Review) qualifications — their records, list,
+// card and report — are visible only to the Viewer and QA department people.
+export function canViewReviewerQualifications(user: QualificationUser): boolean {
+  return hasRole(user, 'VIEWER') || user.departmentCode === 'QA'
+}
+
+// Archived report data (records of deactivated users) — QA department
+// Trainer/Trainee and the Viewer only.
+export function canViewArchive(user: QualificationUser): boolean {
+  return (
+    hasRole(user, 'VIEWER') ||
+    (user.departmentCode === 'QA' && hasAnyRole(user, ['TRAINER', 'TRAINEE']))
+  )
+}
+
+// Viewers only monitor: anyone holding the Viewer role is never assigned
+// trainings (even with another role) and has no "My Training".
+export function isViewer(user: SessionUser): boolean {
+  return hasRole(user, 'VIEWER')
+}
+// Prisma person filter: people who may receive trainings
+export const ASSIGNABLE_PERSON = { roles: { none: { role: 'VIEWER' as const } } }
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   ADMINISTRATOR:        'Administrator',

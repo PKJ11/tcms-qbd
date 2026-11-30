@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
 import { getSession }                  from '@/lib/auth'
 import { getCompetencyMatrix }         from '@/modules/qualification'
 import { hasOrgWideQualificationAccess } from '@/lib/qualification-access'
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
     : await getCompetencyMatrix({ subordinateIds: [session.user.id] })
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Competency Matrix', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       CompetencyMatrixPdf({
         persons:    matrix.persons,

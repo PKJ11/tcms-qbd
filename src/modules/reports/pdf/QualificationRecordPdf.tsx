@@ -6,18 +6,19 @@ import { PdfTable, type PdfTableColumn } from './PdfTable'
 import { formatDate } from '@/lib/utils'
 
 import { QUALIFICATION_RECORD_FORMAT_NO } from './qualificationFormats'
+import { qualificationSubject } from '@/modules/qualification/kinds'
 
 const FORMAT_NO = QUALIFICATION_RECORD_FORMAT_NO
 
 interface QualificationRecordPdfData {
+  type?:       string   // 'ANALYST' | 'REVIEWER'
   status:      string
   outcome:     string | null
   performedOn: Date | null
   initiatedAt: Date
   approvedAt:  Date | null
   person:      { name: string; employeeId: string; department: { name: string } | null }
-  technique:   { name: string; code: string; type: string }
-  supervisor:  { name: string } | null
+  technique:   { name: string; code: string; type: string } | null
   initiatedBy: { name: string }
   signatories: {
     stepOrder: number
@@ -33,8 +34,29 @@ interface QualificationRecordPdfData {
     description: string
     uploadedAt: Date
     uploadedBy: { name: string }
+    removedAt?:     Date | null
+    removedReason?: string | null
+    removedBy?:     { name: string } | null
+  }[]
+  returns?: {
+    stepOrder:       number
+    returnedAt:      Date
+    justification:   string
+    changesRequired: string
+    resolvedAt:      Date | null
+    resubmitNote:    string | null
+    returnedBy:      { name: string }
+    resolvedBy:      { name: string } | null
   }[]
 }
+
+const RETURN_COLUMNS: PdfTableColumn[] = [
+  { key: 'step',     header: 'Step',             width: '7%'  },
+  { key: 'returned', header: 'Returned by / on', width: '18%' },
+  { key: 'reason',   header: 'Justification',    width: '25%' },
+  { key: 'changes',  header: 'Changes required', width: '25%' },
+  { key: 'resolved', header: 'Resubmitted',      width: '25%' },
+]
 
 const SIGNATORY_COLUMNS: PdfTableColumn[] = [
   { key: 'step',     header: 'Step',          width: '8%'  },
@@ -59,6 +81,8 @@ export function QualificationRecordPdf({
   preparedByName: string
   preparedDate:   string
 }) {
+  const isReviewer = qual.type === 'REVIEWER'
+  const subject    = qualificationSubject(qual)
   const signatoryRows = qual.signatories.map((sig) => ({
     step:     `${sig.stepOrder}`,
     role:     sig.requiredRole.replace(/_/g, ' '),
@@ -69,10 +93,22 @@ export function QualificationRecordPdf({
   }))
 
   const documentRows = qual.scannedDocuments.map((doc) => ({
-    fileName:    doc.fileName,
-    description: doc.description,
+    fileName:    doc.removedAt ? `${doc.fileName} (REMOVED)` : doc.fileName,
+    description: doc.removedAt
+      ? `${doc.description} — removed ${formatDate(doc.removedAt)} by ${doc.removedBy?.name ?? '—'}: ${doc.removedReason ?? ''}`
+      : doc.description,
     uploadedAt:  formatDate(doc.uploadedAt),
     uploadedBy:  doc.uploadedBy.name,
+  }))
+
+  const returnRows = (qual.returns ?? []).map((r) => ({
+    step:     `${r.stepOrder}`,
+    returned: `${r.returnedBy.name}, ${formatDate(r.returnedAt)}`,
+    reason:   r.justification,
+    changes:  r.changesRequired,
+    resolved: r.resolvedAt
+      ? `${r.resolvedBy?.name ?? '—'}, ${formatDate(r.resolvedAt)}${r.resubmitNote ? ` — ${r.resubmitNote}` : ''}`
+      : 'Pending changes',
   }))
 
   return (
@@ -83,7 +119,7 @@ export function QualificationRecordPdf({
           formatNo={FORMAT_NO}
           preparedByName={preparedByName}
           preparedDate={preparedDate}
-          contextLine={`${qual.person.name} (${qual.person.employeeId})  ·  ${qual.technique.name} (${qual.technique.code})`}
+          contextLine={`${qual.person.name} (${qual.person.employeeId})  ·  ${subject.name} (${subject.code})`}
         />
 
         <View style={s.kvGrid}>
@@ -100,12 +136,12 @@ export function QualificationRecordPdf({
             <Text style={s.kvValue}>{qual.person.department?.name ?? '—'}</Text>
           </View>
           <View style={[s.kvItem, { borderRightWidth: 0 }]}>
-            <Text style={s.kvLabel}>Technique type</Text>
-            <Text style={s.kvValue}>{qual.technique.type}</Text>
+            <Text style={s.kvLabel}>{isReviewer ? 'Qualification type' : 'Technique type'}</Text>
+            <Text style={s.kvValue}>{isReviewer ? 'REVIEWER' : qual.technique?.type ?? '—'}</Text>
           </View>
           <View style={s.kvItem}>
-            <Text style={s.kvLabel}>Supervisor</Text>
-            <Text style={s.kvValue}>{qual.supervisor?.name ?? '—'}</Text>
+            <Text style={s.kvLabel}>Certificate number</Text>
+            <Text style={s.kvValue}>{qual.certificate?.certNumber ?? '—'}</Text>
           </View>
           <View style={[s.kvItem, { borderRightWidth: 0 }]}>
             <Text style={s.kvLabel}>Initiated by</Text>
@@ -147,6 +183,13 @@ export function QualificationRecordPdf({
           <PdfTable columns={DOCUMENT_COLUMNS} rows={documentRows} />
         ) : (
           <Text style={s.value}>No evidence documents uploaded.</Text>
+        )}
+
+        {returnRows.length > 0 && (
+          <>
+            <Text style={s.contextLine}>Returned for changes — history</Text>
+            <PdfTable columns={RETURN_COLUMNS} rows={returnRows} />
+          </>
         )}
 
         <PdfFooter printedByName={preparedByName} formatNo={FORMAT_NO} />

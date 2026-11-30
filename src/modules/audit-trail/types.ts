@@ -40,6 +40,8 @@ export type AuditModule =
   | 'ASSESSMENT'
   | 'QUALIFICATION'
   | 'REFRESHER'
+  | 'TRAINING_CALENDAR'
+  | 'REPORTS'
   | 'NOTIFICATION'
   | 'AUTH'
   | 'ADMIN'

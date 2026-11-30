@@ -40,9 +40,8 @@ export const PERSONNEL_NEW_DRAFT_SCHEMA = 1
 
 export const QUALIFICATION_NEW_DRAFT_KEY = 'qualification-new'
 export const QUALIFICATION_NEW_DRAFT_SCHEMA = 1
+export const REVIEWER_QUALIFICATION_NEW_DRAFT_KEY = 'reviewer-qualification-new'
 
-export const REFRESHER_NEW_DRAFT_KEY = 'refresher-new'
-export const REFRESHER_NEW_DRAFT_SCHEMA = 1
 
 export const TOPIC_NEW_DRAFT_KEY = 'topic-new'
 export const TOPIC_NEW_DRAFT_SCHEMA = 1

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Topic { id: string; name: string }
 
@@ -46,7 +47,7 @@ export function TrainingEvalObjectiveSheet() {
 
   function handleExportPdf() {
     if (!topicId) return
-    window.open(`/api/reports/training-eval-objective?topicId=${topicId}&format=pdf`, '_blank')
+    exportWithJustification(`/api/reports/training-eval-objective?topicId=${topicId}&format=pdf`, { title: 'Export Training Evaluation (Objective) — PDF' })
   }
 
   return (

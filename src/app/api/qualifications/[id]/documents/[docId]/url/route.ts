@@ -26,6 +26,7 @@ export async function GET(
   const parties = await prisma.qualificationRecord.findUnique({
     where:  { id: params.id },
     select: {
+      type:        true,
       person:      { select: { id: true } },
       initiatedBy: { select: { id: true } },
       supervisor:  { select: { id: true } },

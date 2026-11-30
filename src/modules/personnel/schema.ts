@@ -1,5 +1,13 @@
 import { z } from 'zod'
 
+// Reporting manager is compulsory for everyone, except people with Viewer
+// access (and Administrators, who sit at the top of the reporting chain).
+export function isManagerOptional(roles: readonly string[]): boolean {
+  return roles.includes('VIEWER') || roles.includes('ADMINISTRATOR')
+}
+export const MANAGER_REQUIRED_MESSAGE =
+  'Reporting manager is required (optional only for users with Viewer access).'
+
 const REGULAR_EMPLOYEE_ID     = /^\d+$/
 const CONTRACTUAL_EMPLOYEE_ID = /^CR-\d{3}$/
 
@@ -49,7 +57,12 @@ export const createPersonSchema = z.discriminatedUnion('employeeType', [
       .min(1, 'Contractual employees can only be assigned the Trainee role'),
     ...commonFields,
   }),
-])
+]).superRefine((d, ctx) => {
+  const roles = d.employeeType === 'GUEST' ? ['GUEST_TRAINER'] : d.roles
+  if (!isManagerOptional(roles) && !d.managerId?.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['managerId'], message: MANAGER_REQUIRED_MESSAGE })
+  }
+})
 
 export const updatePersonSchema = z.object({
   id:           z.string().min(1),

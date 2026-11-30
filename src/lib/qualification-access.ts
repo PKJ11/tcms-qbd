@@ -1,4 +1,7 @@
-import { PERMISSIONS, hasAnyRole, type SessionUser } from '@/lib/permissions'
+import {
+  PERMISSIONS, hasAnyRole, canViewReviewerQualifications,
+  type SessionUser, type QualificationUser,
+} from '@/lib/permissions'
 
 // Trainers, Guest Trainers and the Viewer see qualification records organisation-wide.
 // Everyone else (Trainee / Contractual Employee) sees only the records that concern
@@ -12,6 +15,7 @@ export function hasOrgWideQualificationAccess(user: SessionUser): boolean {
 export const ORG_WIDE_SCOPES = ['all', 'reportees', 'team'] as const
 
 interface QualificationParties {
+  type?:       string   // 'ANALYST' | 'REVIEWER' — absent means ANALYST
   person:      { id: string }
   initiatedBy: { id: string }
   supervisor:  { id: string } | null
@@ -19,9 +23,11 @@ interface QualificationParties {
 }
 
 export function canViewQualificationRecord(
-  user: SessionUser & { id: string },
+  user: QualificationUser & { id: string },
   qual: QualificationParties
 ): boolean {
+  // Reviewer qualifications are restricted to the Viewer and QA department
+  if (qual.type === 'REVIEWER' && !canViewReviewerQualifications(user)) return false
   if (hasOrgWideQualificationAccess(user)) return true
   const uid = user.id
   return (

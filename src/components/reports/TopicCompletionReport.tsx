@@ -6,6 +6,7 @@ import { TopicAssignmentsTable, type TopicTrainee } from './TopicAssignmentsTabl
 import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type ReportFilters, type DateFilterConfig } from './ReportFilterBar'
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Topic { id: string; name: string }
 
@@ -63,7 +64,7 @@ export function TopicCompletionReport({ scope, orgFilter }: { scope: ReportScope
   function handleExport(format: 'csv' | 'pdf') {
     if (!topicId) return
     const params = new URLSearchParams({ topicId, scope, format, ...orgFilterParams(orgFilter) })
-    window.open(`/api/reports/topic-completion?${params}`, '_blank')
+    exportWithJustification(`/api/reports/topic-completion?${params}`, { title: `Export Topic Completion Report — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   const filteredTrainees = useMemo(() => {
@@ -111,7 +112,7 @@ export function TopicCompletionReport({ scope, orgFilter }: { scope: ReportScope
             className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2 disabled:opacity-40"
             style={{ borderColor: '#e5e7eb', color: '#374151' }}
           >
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

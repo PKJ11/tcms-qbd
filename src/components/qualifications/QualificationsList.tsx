@@ -6,6 +6,7 @@ import { formatDate } from '@/lib/utils'
 import { OrgFilterBar, EMPTY_ORG_FILTER, orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { Icon } from '@/components/ui/Icon'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { KIND_META, qualificationSubject, type QualificationKind } from '@/modules/qualification/kinds'
 
 interface Signatory {
   id:           string
@@ -23,8 +24,7 @@ interface Qualification {
   initiatedAt: string
   approvedAt:  string | null
   person:      { id: string; name: string; employeeId: string }
-  technique:   { id: string; name: string; code: string; type: string }
-  supervisor:  { id: string; name: string } | null
+  technique:   { id: string; name: string; code: string; type: string } | null
   initiatedBy: { id: string; name: string }
   signatories: Signatory[]
   certificate: { id: string; certNumber: string; issuedAt: string; fileUrl: string } | null
@@ -34,18 +34,18 @@ interface Qualification {
 const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }> = {
   INITIATED:   { bg: '#f5f3ff', color: '#6d28d9', label: 'Initiated'   },
   IN_PROGRESS: { bg: '#eff6ff', color: '#1d4ed8', label: 'In progress' },
+  RETURNED:    { bg: '#fffbeb', color: '#b45309', label: 'Returned for changes' },
   APPROVED:    { bg: '#f0fdf4', color: '#166534', label: 'Approved'    },
   REVOKED:     { bg: '#f9fafb', color: '#6b7280', label: 'Revoked'     },
 }
 
-type Scope = 'relevant' | 'mine' | 'created' | 'supervised' | 'reportees' | 'team' | 'all' | 'pendingSignoff'
+type Scope = 'relevant' | 'mine' | 'created' | 'reportees' | 'team' | 'all' | 'pendingSignoff'
 
 const SCOPE_TABS: { key: Scope; label: string; description: string }[] = [
-  { key: 'relevant',   label: 'Relevant to me', description: 'About me, created by me, or supervised by me' },
+  { key: 'relevant',   label: 'Relevant to me', description: 'About me, or created by me' },
   { key: 'pendingSignoff', label: 'Pending my sign-off', description: 'Qualifications where I am the assigned approver for the next step' },
   { key: 'mine',       label: 'Mine',           description: 'Records where I am the analyst being qualified' },
   { key: 'created',    label: 'Created by me',  description: 'Records I initiated' },
-  { key: 'supervised', label: 'Supervised by me', description: 'Records where I am the supervisor' },
   { key: 'reportees',  label: 'My reportees',   description: 'My direct reports only' },
   { key: 'team',       label: 'My team',        description: 'My direct reports, and their reports, all the way down' },
   { key: 'all',        label: 'All',            description: 'Every qualification record, org-wide' },
@@ -53,13 +53,15 @@ const SCOPE_TABS: { key: Scope; label: string; description: string }[] = [
 
 interface Props {
   canCreate: boolean
-  // false for Trainees: only their own / created / supervised / sign-off records
+  // false for Trainees: only their own / created / sign-off records
   isOrgWide?: boolean
+  kind?:      QualificationKind   // ANALYST (default) or REVIEWER
 }
 
 const ORG_WIDE_ONLY: Scope[] = ['all', 'reportees', 'team']
 
-export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
+export function QualificationsList({ canCreate, isOrgWide = true, kind = 'ANALYST' }: Props) {
+  const isReviewer = kind === 'REVIEWER'
   const scopeTabs = isOrgWide ? SCOPE_TABS : SCOPE_TABS.filter((t) => !ORG_WIDE_ONLY.includes(t.key))
   const router = useRouter()
   const [qualifications, setQualifications] = useState<Qualification[]>([])
@@ -79,6 +81,7 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
     setLoading(true)
     const params = new URLSearchParams({
       scope,
+      type: kind,
       ...(statusFilter ? { status: statusFilter } : {}),
       ...(fromDate ? { fromDate } : {}),
       ...(toDate   ? { toDate }   : {}),
@@ -88,7 +91,7 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
     const data = await res.json()
     setQualifications(data.qualifications ?? [])
     setLoading(false)
-  }, [statusFilter, fromDate, toDate, scope, orgFilter])
+  }, [statusFilter, fromDate, toDate, scope, orgFilter, kind])
 
   useEffect(() => { fetchQualifications() }, [fetchQualifications])
 
@@ -134,6 +137,7 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
           <option value="">All statuses</option>
           <option value="INITIATED">Initiated</option>
           <option value="IN_PROGRESS">In progress</option>
+          <option value="RETURNED">Returned for changes</option>
           <option value="APPROVED">Approved</option>
           <option value="REVOKED">Revoked</option>
         </select>
@@ -179,7 +183,7 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
           <p className="text-xs text-gray-400 mt-1">Try another tab or status filter.</p>
           {canCreate && (
             <a
-              href="/qualifications/new"
+              href={KIND_META[kind].newPath}
               className="text-sm font-medium"
               style={{ color: '#2d6a4f' }}
             >
@@ -221,12 +225,14 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
                     </div>
 
                     <p className="text-sm text-gray-700 mb-1">
-                      {q.technique.name}
+                      {qualificationSubject(q).name}
                       <span
                         className="ml-2 px-1.5 py-0.5 rounded text-xs"
-                        style={{ background: '#f5f3ff', color: '#6d28d9' }}
+                        style={isReviewer
+                          ? { background: '#eef2ff', color: '#3730a3' }
+                          : { background: '#f5f3ff', color: '#6d28d9' }}
                       >
-                        {q.technique.code}
+                        {qualificationSubject(q).code}
                       </span>
                     </p>
 
@@ -235,12 +241,10 @@ export function QualificationsList({ canCreate, isOrgWide = true }: Props) {
                       &nbsp;·&nbsp;
                       Created by: {q.initiatedBy.name}
                       &nbsp;·&nbsp;
-                      Supervised by: {q.supervisor?.name ?? '—'}
-                      &nbsp;·&nbsp;
                       {q._count.scannedDocuments} document(s)
                       {nextStep && q.status === 'IN_PROGRESS' && (
                         <>
-                          &nbsp;·&nbsp; Awaiting step {nextStep.stepOrder === 1 ? 'QC sign-off' : 'QA final approval'}
+                          &nbsp;·&nbsp; Awaiting {isReviewer ? 'QA reviewer sign-off' : nextStep.stepOrder === 1 ? 'QC sign-off' : 'QA final approval'}
                           {nextStep.assignedTo && <> (assigned to {nextStep.assignedTo.name})</>}
                         </>
                       )}
