@@ -17,6 +17,13 @@ interface Props {
   userName:         string
   canViewAll:       boolean   // Training Head and above — org-wide "All data"
   teamIds:          string[]  // "My team" — direct reports + their reports, to the end
+  canViewReviewer:  boolean   // Reviewer qualification report — Viewer and QA department
+  canViewArchive:   boolean   // Archived data (deactivated users) — QA Trainer/Trainee and Viewer
+  userDepartmentId: string    // Training Calendar opens on the viewer's own department/unit
+  userUnitId:       string
+  // Deep link (e.g. a calendar reminder): open this report on these filters
+  initialReport?:   string
+  initialCalendar?: { departmentId?: string; unitId?: string; year?: number }
 }
 
 export type ReportScope = 'all' | 'team' | 'reportees'
@@ -26,6 +33,7 @@ type ReportTab =
   | 'matrix'
   | 'overdue'
   | 'qualification'
+  | 'reviewer-qualification'
   | 'training-attendance'
   | 'trainers-list'
   | 'training-calendar'
@@ -63,11 +71,21 @@ const CARDS: { key: ReportTab; label: string; description: string; icon: React.R
     ),
   },
   {
-    key: 'qualification', label: 'Qualification Status',
-    description: 'Technique-wise qualification progress and outcomes.',
+    key: 'qualification', label: 'Analyst Qualification Status',
+    description: 'Technique-wise analyst qualification progress and outcomes.',
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c2410c" strokeWidth="2">
         <circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/>
+      </svg>
+    ),
+  },
+  {
+    key: 'reviewer-qualification', label: 'Reviewer Qualification Status',
+    description: 'Analytical Data Review qualifications of QA personnel. QA & Viewer only.',
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3730a3" strokeWidth="2">
+        <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h4"/><path d="M14 3v5h5"/>
+        <circle cx="16.5" cy="16.5" r="3.5"/><path d="M19 19l2.5 2.5"/>
       </svg>
     ),
   },
@@ -109,15 +127,38 @@ const TAB_LABELS: Record<ReportTab, string> = {
   'training-index':      'Training Index',
   matrix:                'Training Matrix',
   overdue:               'Overdue Report',
-  qualification:         'Qualification Status',
+  qualification:         'Analyst Qualification Status',
+  'reviewer-qualification': 'Reviewer Qualification Status',
   'training-attendance': 'Training Attendance Record',
   'trainers-list':       'List of Trainers',
   'training-calendar':   'Training Calendar',
 }
 
-export function ReportsHub({ roles, userId, userName, canViewAll, teamIds }: Props) {
-  const [openReport, setOpenReport] = useState<ReportTab | null>(null)
+// Reports about people — these get an Active / Archived switch. Archived
+// shows only the data of deactivated users; it is hidden from the main list.
+const PERSON_REPORTS: ReportTab[] = [
+  'training-index', 'matrix', 'overdue', 'qualification', 'reviewer-qualification',
+  'training-attendance', 'trainers-list',
+]
+
+export function ReportsHub({
+  roles, userId, userName, canViewAll, teamIds, canViewReviewer, canViewArchive, userDepartmentId, userUnitId,
+  initialReport, initialCalendar,
+}: Props) {
+  const [openReport, setOpenReport] = useState<ReportTab | null>(
+    initialReport && initialReport in TAB_LABELS ? (initialReport as ReportTab) : null
+  )
   const [orgFilter, setOrgFilter]   = useState<OrgFilterValue>(EMPTY_ORG_FILTER)
+  const [archived,  setArchived]    = useState(false)
+
+  const cards = CARDS.filter((c) => c.key !== 'reviewer-qualification' || canViewReviewer)
+  const showArchiveSwitch = canViewArchive && openReport !== null && PERSON_REPORTS.includes(openReport)
+  const isArchived = showArchiveSwitch && archived
+
+  function openCard(key: ReportTab) {
+    setArchived(false)
+    setOpenReport(key)
+  }
 
   // Scope is fixed by role — Training Head and above see org-wide data,
   // everyone else is scoped to their own team (reports, and theirs, down).
@@ -150,10 +191,10 @@ export function ReportsHub({ roles, userId, userName, canViewAll, teamIds }: Pro
       {openReport === null ? (
         // ── Report picker — cards, 2 per row, all the same size ────────
         <div className="grid grid-cols-2 gap-4">
-          {CARDS.map((card) => (
+          {cards.map((card) => (
             <button
               key={card.key}
-              onClick={() => setOpenReport(card.key)}
+              onClick={() => openCard(card.key)}
               className="text-left bg-white rounded-2xl border p-6 flex items-start gap-3 hover:shadow-sm transition-shadow"
               style={{ borderColor: '#e5e7eb' }}
             >
@@ -186,39 +227,91 @@ export function ReportsHub({ roles, userId, userName, canViewAll, teamIds }: Pro
             </button>
             <span className="text-gray-300">/</span>
             <h2 className="text-sm font-semibold text-gray-700">{TAB_LABELS[openReport]}</h2>
+
+            {showArchiveSwitch && (
+              <div
+                role="tablist"
+                aria-label="Active or archived records"
+                className="ml-auto flex p-1 rounded-lg"
+                style={{ background: '#e5e7eb' }}
+              >
+                {[
+                  { key: false, label: 'Active records' },
+                  { key: true,  label: 'Archived (deactivated users)' },
+                ].map((t) => (
+                  <button
+                    key={String(t.key)}
+                    role="tab"
+                    aria-selected={archived === t.key}
+                    onClick={() => setArchived(t.key)}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium transition-all"
+                    style={{
+                      background: archived === t.key ? '#fff' : 'transparent',
+                      color:      archived === t.key ? (t.key ? '#92400e' : '#2d6a4f') : '#6b7280',
+                      boxShadow:  archived === t.key ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
+          {isArchived && (
+            <div
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border mb-4 text-xs"
+              style={{ background: '#fffbeb', borderColor: '#fde68a', color: '#92400e' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 002 2h10a2 2 0 002-2V8"/>
+                <line x1="10" y1="12" x2="14" y2="12"/>
+              </svg>
+              Archival list — showing only the records of deactivated users. These are hidden from the active report.
+            </div>
+          )}
+
           {/* Department → Unit → Section filter — org-wide "All data" scope only */}
-          {isOrgWide && (openReport === 'matrix' || openReport === 'overdue' || openReport === 'qualification') && (
+          {(isOrgWide || isArchived) && (openReport === 'matrix' || openReport === 'overdue' || openReport === 'qualification' || openReport === 'reviewer-qualification') && (
             <OrgFilterBar value={orgFilter} onChange={setOrgFilter} />
           )}
 
           {openReport === 'training-index' && (
             <TrainingIndexReport
+              key={isArchived ? 'archived' : 'active'}
               userId={userId}
               userName={userName}
               roles={roles}
               scope={scope}
               scopedIds={scopedIds}
+              archived={isArchived}
             />
           )}
           {openReport === 'matrix'        && (
-            <TrainingMatrixReport scope={scope} orgFilter={orgFilter} />
+            <TrainingMatrixReport scope={scope} orgFilter={orgFilter} archived={isArchived} />
           )}
           {openReport === 'overdue'       && (
-            <OverdueReport scope={scope} orgFilter={orgFilter} />
+            <OverdueReport scope={scope} orgFilter={orgFilter} archived={isArchived} />
           )}
           {openReport === 'qualification' && (
-            <QualificationStatusReport scope={scope} orgFilter={orgFilter} />
+            <QualificationStatusReport scope={scope} orgFilter={orgFilter} kind="ANALYST" archived={isArchived} />
+          )}
+          {openReport === 'reviewer-qualification' && canViewReviewer && (
+            <QualificationStatusReport scope={scope} orgFilter={orgFilter} kind="REVIEWER" archived={isArchived} />
           )}
           {openReport === 'training-attendance' && (
-            <TrainingAttendanceRecord scope={scope} />
+            <TrainingAttendanceRecord scope={scope} archived={isArchived} />
           )}
           {openReport === 'trainers-list' && (
-            <TrainersList />
+            <TrainersList archived={isArchived} />
           )}
           {openReport === 'training-calendar' && (
-            <TrainingCalendar canEdit={roles.includes('TRAINER')} />
+            <TrainingCalendar
+              canEdit={roles.includes('TRAINER')}
+              defaultDepartmentId={initialCalendar?.departmentId || userDepartmentId}
+              defaultUnitId={initialCalendar?.departmentId ? (initialCalendar.unitId ?? '') : userUnitId}
+              defaultYear={initialCalendar?.year}
+            />
           )}
         </div>
       )}

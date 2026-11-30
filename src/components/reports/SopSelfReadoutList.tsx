@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { formatDate } from '@/lib/utils'
 import type { ReportScope } from './ReportsHub'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Row {
   assignmentId: string
@@ -40,7 +41,7 @@ export function SopSelfReadoutList({ scope }: { scope: ReportScope }) {
   }, [rows, search])
 
   function handleExport(format: 'csv' | 'pdf') {
-    window.open(`/api/reports/sop-self-readout?scope=${scope}&format=${format}`, '_blank')
+    exportWithJustification(`/api/reports/sop-self-readout?scope=${scope}&format=${format}`, { title: `Export List of SOPs Self Readout — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   return (
@@ -65,7 +66,7 @@ export function SopSelfReadoutList({ scope }: { scope: ReportScope }) {
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

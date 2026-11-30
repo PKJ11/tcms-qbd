@@ -6,12 +6,6 @@ export const createTechniqueSchema = z.object({
     .min(2,   'Technique name must be at least 2 characters')
     .max(150, 'Technique name too long'),
 
-  code: z
-    .string()
-    .min(1,  'Code is required')
-    .max(20, 'Code too long')
-    .regex(/^[A-Z0-9\-]+$/, 'Code must be uppercase letters, numbers, or hyphens'),
-
   type: z.enum(['METHOD', 'INSTRUMENT', 'TECHNIQUE']),
 
   departmentId: z
@@ -20,19 +14,26 @@ export const createTechniqueSchema = z.object({
 })
 
 export const createQualificationSchema = z.object({
+  // ANALYST (default) needs a technique; REVIEWER (Analytical Data Review) has none
+  type: z.enum(['ANALYST', 'REVIEWER']).default('ANALYST'),
+
   personId: z
     .string()
     .min(1, 'Person is required'),
 
   techniqueId: z
     .string()
-    .min(1, 'Technique is required'),
+    .optional(),
 
   performedOn: z
     .string()
     .min(1, 'Performance date is required'),
 
+  // No longer captured on the form; kept optional for older records/clients
   supervisorId: z
     .string()
-    .min(1, 'Supervisor / Trainer is required'),
-})
+    .optional(),
+}).refine(
+  (d) => d.type === 'REVIEWER' || !!d.techniqueId,
+  { message: 'Technique is required', path: ['techniqueId'] }
+)

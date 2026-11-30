@@ -38,22 +38,23 @@ function toDepartmentNode(d: RawDepartment): DepartmentNode {
 interface Props {
   topics:          Topic[]
   initialTopicId?: string
+  initialTrigger?: 'SCHEDULE' | 'REFRESHER'   // e.g. "Assign refresher training" preselects REFRESHER
 }
 
 const TRIGGERS = [
   { value: 'SCHEDULE',  label: 'Schedule',  description: 'Planned or scheduled training' },
   { value: 'INDUCTION', label: 'Induction', description: 'New joiner training — auto-assigned on joining' },
-  { value: 'REFRESHER', label: 'Refresher', description: 'Scheduled periodic refresh' },
+  { value: 'REFRESHER', label: 'Refresher', description: 'Refresher training — same flow as scheduled training' },
 ]
 
-export function AssignTrainingForm({ topics, initialTopicId }: Props) {
+export function AssignTrainingForm({ topics, initialTopicId, initialTrigger = 'SCHEDULE' }: Props) {
   const router = useRouter()
 
   const [mode, setMode] = useState<'bulk' | 'individual'>('bulk')
 
   const [form, setForm] = useState({
     topicId: initialTopicId ?? '',
-    trigger: 'SCHEDULE',
+    trigger: initialTrigger as string,
     dueDate: '',
   })
 
@@ -96,7 +97,7 @@ export function AssignTrainingForm({ topics, initialTopicId }: Props) {
       setMode(s.mode ?? 'bulk')
       setForm({
         topicId: preselectedTopic ? (initialTopicId ?? '') : (s.form?.topicId ?? ''),
-        trigger: s.form?.trigger ?? 'SCHEDULE',
+        trigger: initialTrigger === 'REFRESHER' ? 'REFRESHER' : (s.form?.trigger ?? 'SCHEDULE'),
         dueDate: s.form?.dueDate ?? '',
       })
       setSelectedPersons(s.selectedPersons ?? [])
@@ -120,7 +121,7 @@ export function AssignTrainingForm({ topics, initialTopicId }: Props) {
 
     async function fetchPersons() {
       setLoadingPersons(true)
-      const res  = await fetch('/api/personnel?isActive=true')
+      const res  = await fetch('/api/personnel?isActive=true&assignable=1')
       const data = await res.json()
       setPersons(data.persons ?? [])
       setLoadingPersons(false)

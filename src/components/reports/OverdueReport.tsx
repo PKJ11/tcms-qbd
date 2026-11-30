@@ -7,6 +7,7 @@ import { ReportFilterBar, EMPTY_REPORT_FILTERS, matchesReportFilters, type Repor
 import { orgFilterParams, type OrgFilterValue } from '@/components/shared/OrgFilterBar'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useTableControls, SortableTh, TablePagination } from '@/components/ui/TableControls'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface OverdueRow {
   person: {
@@ -24,7 +25,7 @@ const DATE_FILTERS: DateFilterConfig[] = [
   { key: 'due',      label: 'Due' },
 ]
 
-export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFilter: OrgFilterValue }) {
+export function OverdueReport({ scope, orgFilter, archived = false }: { scope: ReportScope; orgFilter: OrgFilterValue; archived?: boolean }) {
   const [rows,    setRows]    = useState<OverdueRow[]>([])
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState<ReportFilters>(EMPTY_REPORT_FILTERS)
@@ -32,18 +33,18 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
 
   const fetchRows = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ scope, ...orgFilterParams(orgFilter) })
+    const params = new URLSearchParams({ scope, ...(archived ? { archived: '1' } : {}), ...orgFilterParams(orgFilter) })
     const res  = await fetch(`/api/reports/overdue?${params}`)
     const data = await res.json()
     setRows(data.rows ?? [])
     setLoading(false)
-  }, [scope, orgFilter])
+  }, [scope, orgFilter, archived])
 
   useEffect(() => { fetchRows() }, [fetchRows])
 
   function handleExport(format: 'csv' | 'pdf') {
-    const params = new URLSearchParams({ scope, format, ...orgFilterParams(orgFilter) })
-    window.open(`/api/reports/overdue?${params}`, '_blank')
+    const params = new URLSearchParams({ scope, format, ...(archived ? { archived: '1' } : {}), ...orgFilterParams(orgFilter) })
+    exportWithJustification(`/api/reports/overdue?${params}`, { title: `Export Overdue Report — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   const filteredRows = useMemo(() => rows.filter((row) => matchesReportFilters(filters, {
@@ -90,7 +91,7 @@ export function OverdueReport({ scope, orgFilter }: { scope: ReportScope; orgFil
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

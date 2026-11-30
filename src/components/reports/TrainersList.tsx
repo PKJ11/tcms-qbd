@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 interface Trainer {
   id:          string
@@ -14,16 +15,17 @@ interface Trainer {
   section:     string | null
 }
 
-export function TrainersList() {
+export function TrainersList({ archived = false }: { archived?: boolean }) {
   const [trainers, setTrainers] = useState<Trainer[]>([])
   const [loading,  setLoading]  = useState(true)
   const [search,   setSearch]   = useState('')
 
   useEffect(() => {
-    fetch('/api/reports/trainers')
+    setLoading(true)
+    fetch(`/api/reports/trainers${archived ? '?archived=1' : ''}`)
       .then((res) => res.json())
       .then((data) => { setTrainers(data.trainers ?? []); setLoading(false) })
-  }, [])
+  }, [archived])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -38,7 +40,7 @@ export function TrainersList() {
   }, [trainers, search])
 
   function handleExport(format: 'csv' | 'pdf') {
-    window.open(`/api/reports/trainers?format=${format}`, '_blank')
+    exportWithJustification(`/api/reports/trainers?format=${format}${archived ? '&archived=1' : ''}`, { title: `Export List of Trainers — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   return (
@@ -62,7 +64,7 @@ export function TrainersList() {
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}

@@ -7,6 +7,10 @@ export {
   createQualification,
   signQualification,
   rejectQualification,
+  returnQualification,
+  resubmitQualification,
+  removeScannedDocument,
+  canEditEvidence,
   isAssignedApproverForNextStep,
   uploadScannedDocument,
   getScannedDocumentUrl,
@@ -14,6 +18,7 @@ export {
   getCompetencyMatrix,
   getPersonsAndTechniques,
   getEligibleSignatories,
+  getReviewerCandidates,
   assignSignatory,
 } from './actions'
 

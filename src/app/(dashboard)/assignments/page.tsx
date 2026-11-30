@@ -2,7 +2,7 @@ import { getSession } from '@/lib/auth'
 import { redirect }   from 'next/navigation'
 import { personHasSubordinates } from '@/modules/assignments'
 import { AssignmentsTabs } from '@/components/assignments/AssignmentsTabs'
-import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { PERMISSIONS, hasAnyRole, isViewer } from '@/lib/permissions'
 
 export default async function AssignmentsPage() {
   const session = await getSession()
@@ -29,7 +29,9 @@ export default async function AssignmentsPage() {
               Training Assignments
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              {hasSubordinates
+              {isViewer(session.user)
+                ? 'Organisation-wide monitoring of all trainings (view only).'
+                : hasSubordinates
                 ? `Your training, and ${isOrgWide ? 'organisation-wide monitoring' : 'your direct reports'}.`
                 : 'Your assigned trainings and progress.'}
               
@@ -55,6 +57,7 @@ export default async function AssignmentsPage() {
           isManager={!isOrgWide && hasSubordinates}
           canAssign={canAssign}
           canRevert={canRevert}
+          showMine={!isViewer(session.user)}
         />
       </div>
     </div>

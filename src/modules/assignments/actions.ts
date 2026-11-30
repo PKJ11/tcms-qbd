@@ -2,9 +2,9 @@
 
 import { prisma }        from '@/lib/prisma'
 import { logAuditEvent } from '@/modules/audit-trail'
+import { ASSIGNABLE_PERSON } from '@/lib/permissions'
 import { createAssignmentSchema } from './schema'
 import type { CreateAssignmentInput } from './types'
-import { syncRefresherCompletion } from '@/modules/refresher'
 import { resolveVersionPins, pinAssignmentMaterialVersions } from './version-pins'
 import { scanAndNotifyOverdue } from '@/modules/notifications'
 import { formatDate } from '@/lib/utils'
@@ -62,6 +62,38 @@ async function refreshOverdueStatuses() {
     // Notification failures must not block assignment reads
     console.error('[OVERDUE NOTIFY ERROR]', error)
   }
+}
+
+async function isViewerPerson(personId: string): Promise<boolean> {
+  const n = await prisma.personRole.count({ where: { personId, role: 'VIEWER' } })
+  return n > 0
+}
+
+// Cancel the open trainings of a person who now has the Viewer role (completed
+// ones stay as records). Returns how many were cancelled.
+export async function cancelOpenTrainingsForViewer(personId: string, actorId: string, justification: string) {
+  const open = await prisma.trainingAssignment.findMany({
+    where:  { personId, status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE', 'FAILED'] } },
+    select: { id: true, status: true, topic: { select: { name: true } } },
+  })
+  if (open.length === 0) return 0
+  await prisma.trainingAssignment.updateMany({
+    where: { id: { in: open.map((a) => a.id) } },
+    data:  { status: 'CANCELLED' },
+  })
+  for (const a of open) {
+    await logAuditEvent({
+      userId:        actorId,
+      action:        'REVOKE',
+      module:        'TRAINING_ASSIGNMENT',
+      recordId:      a.id,
+      recordType:    'TrainingAssignment',
+      beforeValue:   { status: a.status },
+      afterValue:    { status: 'CANCELLED', topic: a.topic.name, reason: 'Person has the Viewer role' },
+      justification,
+    })
+  }
+  return open.length
 }
 
 // ── Get all assignments (admin view) ──────────────────────────────
@@ -207,13 +239,17 @@ export async function createAssignments(
   if (!topic)            throw new Error('Topic not found')
   if (!topic.isActive)   throw new Error('Topic is inactive')
 
-  // Verify persons exist — a trainer can never assign training to themselves
+  // Verify persons exist — a trainer can never assign training to themselves,
+  // and Viewers are never assigned trainings
   const persons = await prisma.person.findMany({
-    where:  { id: { in: input.personIds }, isActive: true, NOT: { id: actorId } },
+    where:  { id: { in: input.personIds }, isActive: true, NOT: { id: actorId }, ...ASSIGNABLE_PERSON },
     select: { id: true, name: true },
   })
   if (persons.length === 0) {
-    throw new Error('No valid active persons found')
+    const viewers = await prisma.person.count({
+      where: { id: { in: input.personIds }, roles: { some: { role: 'VIEWER' } } },
+    })
+    throw new Error(viewers > 0 ? 'Trainings cannot be assigned to Viewers' : 'No valid active persons found')
   }
 
   // Check for existing incomplete assignments for the same topic AND the
@@ -384,6 +420,7 @@ export async function autoAssignInductionTraining(
   actorId:      string,
   sectionId?:   string
 ) {
+  if (await isViewerPerson(personId)) return []   // Viewers get no trainings
   const topics = await getScopedTopics(departmentId, unitId, sectionId)
 
   if (topics.length === 0) return []
@@ -458,9 +495,9 @@ export async function autoAssignInductionTraining(
   return topics.map((t) => t.id)
 }
 
-// ── Auto-assign trainer-curated Topic Group induction training ─────
+// ── Auto-assign trainer-curated Default Topics induction training ─────
 // Called from personnel/actions.ts alongside autoAssignInductionTraining.
-// A Topic Group is scoped one of three ways: department-wide (no unit),
+// A Default Topics is scoped one of three ways: department-wide (no unit),
 // whole-unit, or one section of a unit. They stack for a new joinee:
 //   - the department-wide group applies to everyone in the department;
 //   - the whole-unit group applies to everyone in that unit;
@@ -469,9 +506,48 @@ export async function autoAssignInductionTraining(
 // topics, deduped. Due `joiningDate + 1 month` — distinct from the 14-day
 // due date used for TopicScope-driven induction above. excludeTopicIds
 // skips topics already assigned by that call, so a topic in both a
-// TopicScope and a TopicGroup doesn't create two induction assignments.
+// TopicScope and a DefaultTopicList doesn't create two induction assignments.
 
-export async function autoAssignTopicGroupInduction(
+// Default topic trainings of a placement — the set a new joiner of this
+// department / unit / section receives: department-wide groups, plus the
+// whole-unit group and this section's group of the person's unit.
+export async function getDefaultTopicsForPlacement(
+  departmentId: string,
+  unitId:       string,
+  sectionId?:   string | null
+): Promise<{ id: string; name: string; assignedById: string; groupName: string }[]> {
+  const scopeConds: { unitId: string | null; sectionId: string | null }[] = [
+    { unitId: null, sectionId: null },
+  ]
+  if (unitId) {
+    scopeConds.push({ unitId, sectionId: null })
+    if (sectionId) scopeConds.push({ unitId, sectionId })
+  }
+  const groups = await prisma.defaultTopicList.findMany({
+    where:   { departmentId, isActive: true, OR: scopeConds },
+    select:  {
+      name:        true,
+      createdById: true,
+      items: {
+        orderBy: { position: 'asc' },
+        select:  { topic: { select: { id: true, name: true, isActive: true } } },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+  const seen = new Set<string>()
+  const topics: { id: string; name: string; assignedById: string; groupName: string }[] = []
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (!item.topic.isActive || seen.has(item.topic.id)) continue
+      seen.add(item.topic.id)
+      topics.push({ id: item.topic.id, name: item.topic.name, assignedById: group.createdById, groupName: group.name })
+    }
+  }
+  return topics
+}
+
+export async function autoAssignDefaultTopicsInduction(
   personId:         string,
   departmentId:     string,
   unitId:           string,
@@ -480,37 +556,12 @@ export async function autoAssignTopicGroupInduction(
   sectionId?:       string | null,
   excludeTopicIds:  string[] = []
 ) {
-  // department-wide, plus whole-unit and this-section for the person's own unit
-  const scopeConds: { unitId: string | null; sectionId: string | null }[] = [
-    { unitId: null, sectionId: null },
-  ]
-  if (unitId) {
-    scopeConds.push({ unitId, sectionId: null })
-    if (sectionId) scopeConds.push({ unitId, sectionId })
-  }
-
-  const groups = await prisma.topicGroup.findMany({
-    where: { departmentId, isActive: true, OR: scopeConds },
-    select: {
-      createdById: true,
-      items: {
-        select: { topic: { select: { id: true, name: true, isActive: true } } },
-      },
-    },
-  })
-
+  if (await isViewerPerson(personId)) return []   // Viewers get no trainings
   // assignedById is the trainer who curated the group the topic came from —
   // not whoever happened to be creating the new person's account — so
   // "Assigned by" on the assignment correctly credits the trainer.
-  const seen   = new Set(excludeTopicIds)
-  const topics: { id: string; name: string; assignedById: string }[] = []
-  for (const group of groups) {
-    for (const item of group.items) {
-      if (!item.topic.isActive || seen.has(item.topic.id)) continue
-      seen.add(item.topic.id)
-      topics.push({ id: item.topic.id, name: item.topic.name, assignedById: group.createdById })
-    }
-  }
+  const exclude = new Set(excludeTopicIds)
+  const topics = (await getDefaultTopicsForPlacement(departmentId, unitId, sectionId)).filter((t) => !exclude.has(t.id))
 
   if (topics.length === 0) return []
 
@@ -561,7 +612,7 @@ export async function autoAssignTopicGroupInduction(
       type:    'ASSIGNMENT' as const,
       channel: 'IN_APP'      as const,
       title:   'Induction training assigned',
-      message: `"${t.name}" has been assigned as part of your department's induction topic group. Due ${formatDate(dueDate)}.`,
+      message: `"${t.name}" has been assigned as part of your department's induction default topics list. Due ${formatDate(dueDate)}.`,
     })),
   })
 
@@ -575,10 +626,10 @@ export async function autoAssignTopicGroupInduction(
     afterValue:    {
       topics:  topics.map((t) => t.name),
       trigger: 'INDUCTION',
-      source:  'TopicGroup',
+      source:  'DefaultTopicList',
       dueDate,
     },
-    justification: "Auto-assigned induction training from the department's topic group(s) on person creation",
+    justification: "Auto-assigned induction training from the department's default topics list(s) on person creation",
   })
 
   return topics.map((t) => t.id)
@@ -595,7 +646,9 @@ export async function getScopedTrainingsForTransfer(
   unitId:       string,
   sectionId?:   string
 ) {
-  const topics = await getScopedTopics(departmentId, unitId, sectionId)
+  // Same set a new joiner of the new placement gets: its default topic trainings
+  if (await isViewerPerson(personId)) return []   // Viewers get no trainings
+  const topics = await getDefaultTopicsForPlacement(departmentId, unitId, sectionId)
   if (topics.length === 0) return []
 
   const ACTIVE_STATUSES = ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE']
@@ -617,6 +670,7 @@ export async function getScopedTrainingsForTransfer(
       return {
         topicId:       t.id,
         name:          t.name,
+        groupName:     t.groupName,
         defaultChecked: badge === null,
         badge,
         lastAssignment,
@@ -636,6 +690,7 @@ export async function assignScopedTrainingsOnTransfer(
   justification: string
 ) {
   if (topicIds.length === 0) throw new Error('No trainings selected')
+  if (await isViewerPerson(personId)) throw new Error('Trainings cannot be assigned to Viewers')
 
   const topics = await prisma.trainingTopic.findMany({
     where:  { id: { in: topicIds }, isActive: true },
@@ -663,6 +718,17 @@ export async function assignScopedTrainingsOnTransfer(
   const dueDateObj = new Date(dueDate)
   const batchStartedAt = new Date()
 
+  // "Assigned by" = the trainer who curated the default topics list (as for a new
+  // joiner); the administrator performing the move if the topic is not in a group
+  const placement = await prisma.person.findUniqueOrThrow({
+    where:  { id: personId },
+    select: { departmentId: true, unitId: true, sectionId: true },
+  })
+  const curator = new Map(
+    (await getDefaultTopicsForPlacement(placement.departmentId, placement.unitId, placement.sectionId))
+      .map((t) => [t.id, t.assignedById])
+  )
+
   await prisma.$transaction(async (tx) => {
     const topicPins = await Promise.all(
       newTopics.map(async (t) => ({ topicId: t.id, pins: await resolveVersionPins(tx, t.id) }))
@@ -674,7 +740,7 @@ export async function assignScopedTrainingsOnTransfer(
         topicId:               t.id,
         trigger:               'INDUCTION' as const,
         status:                'NOT_STARTED' as const,
-        assignedById:          actorId,
+        assignedById:          curator.get(t.id) ?? actorId,
         dueDate:                dueDateObj,
         trainingType:          topicPins.find((tp) => tp.topicId === t.id)!.pins.trainingType,
         questionBankVersionId: topicPins.find((tp) => tp.topicId === t.id)!.pins.questionBankVersionId,
@@ -913,11 +979,6 @@ export async function acknowledgeAssignment(
     },
   })
 
-  // Sync linked refresher trigger if this was a refresher assignment
-  if (willComplete && assignment.trigger === 'REFRESHER') {
-    await syncRefresherCompletion(assignment.personId, assignment.topicId)
-  }
-
   await logAuditEvent({
     userId:        actorId,
     action:        'UPDATE',
@@ -1043,10 +1104,6 @@ export async function confirmAssignmentMaterial(
         where: { id: assignmentId },
         data:  { status: 'COMPLETED', completedAt: new Date() },
       })
-
-      if (assignment.trigger === 'REFRESHER') {
-        await syncRefresherCompletion(assignment.personId, assignment.topicId)
-      }
 
       await logAuditEvent({
         userId:        actorId,

@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
+import { excelResponse } from '@/modules/reports/excel'
 import { getSession }   from '@/lib/auth'
-import { getTrainersList, convertToCSV } from '@/modules/reports'
+import { getTrainersList } from '@/modules/reports'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { formatDate } from '@/lib/utils'
+import { readArchivedParam } from '@/lib/archive'
 import { TrainersListPdf } from '@/modules/reports/pdf/TrainersListPdf'
 import { renderReportPdf } from '@/modules/reports/pdf/render'
 
@@ -17,21 +20,21 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url)
   const format  = searchParams.get('format')
-  const trainers = await getTrainersList()
+  const { archived, denied } = readArchivedParam(session.user, searchParams)
+  if (denied) return denied
+  const trainers = await getTrainersList({ archived })
 
   if (format === 'csv') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'List of Trainers', format: 'EXCEL' })
+    if (exportDenied) return exportDenied
     const headers = ['Sr. No.', 'Name of Trainer', 'Designation', 'Department']
     const rows    = trainers.map((t, i) => [String(i + 1), t.name, t.designation ?? '', t.department ?? ''])
-    const csv     = convertToCSV(headers, rows)
-    return new NextResponse(csv, {
-      headers: {
-        'Content-Type':        'text/csv',
-        'Content-Disposition': 'attachment; filename="list-of-trainers.csv"',
-      },
-    })
+    return excelResponse(headers, rows, 'list-of-trainers', 'List of Trainers')
   }
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'List of Trainers', format: 'PDF' })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       TrainersListPdf({
         trainers,

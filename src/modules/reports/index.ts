@@ -20,6 +20,8 @@ export {
   renameTrainingCalendarRow,
   deleteTrainingCalendarRow,
   setTrainingCalendarMark,
+  setTrainingCalendarCompletion,
+  importPreviousYearCalendar,
 } from './actions'
 
 // ← imported from utils, not actions

@@ -15,7 +15,6 @@ import type {
   AttemptResult,
 } from './types'
 import type { Prisma } from '@prisma/client'
-import { syncRefresherCompletion } from '@/modules/refresher'
 import { assertTopicContentAccess } from '@/modules/topics'
 import { PASSING_PERCENTAGE, QUESTIONS_PER_ATTEMPT, MAX_ATTEMPTS } from './constants'
 import { selectAttemptQuestions } from './selection'
@@ -501,11 +500,6 @@ export async function submitAttempt(
     }
   })
 
-  // Sync linked refresher trigger if this was a refresher-driven assessment
-  if (outcome === 'PASS' && assignment.trigger === 'REFRESHER') {
-    await syncRefresherCompletion(assignment.personId, assignment.topicId)
-  }
-
   // Audit log
   await logAuditEvent({
     userId:        actorId,
@@ -676,11 +670,6 @@ export async function submitOralAttempt(
       })
     }
   })
-
-  if (outcome === 'PASS' && assignment.trigger === 'REFRESHER') {
-    const { syncRefresherCompletion } = await import('@/modules/refresher')
-    await syncRefresherCompletion(assignment.personId, assignment.topicId)
-  }
 
   await logAuditEvent({
     userId:        actorId,

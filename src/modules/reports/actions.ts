@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
+import { logAuditEvent } from '@/modules/audit-trail'
 import type {
   TrainingMatrixRow,
   TrainingIndexEntry,
@@ -14,6 +15,7 @@ import type {
   SopSelfReadoutData,
 } from './types'
 import type { QualStatus } from '@prisma/client'
+import { qualificationSubject, type QualificationKind } from '@/modules/qualification/kinds'
 // At top of src/modules/reports/actions.ts
 import { getSubordinateIds as _getSubordinateIds } from '@/lib/subordinates'
 
@@ -39,10 +41,12 @@ export async function getTrainingMatrix(filters: {
   subordinateIds?: string[]
   fromDate:        Date
   toDate:          Date
+  archived?:       boolean   // true = deactivated users only (archival list)
 }): Promise<TrainingMatrixRow[]> {
   const persons = await prisma.person.findMany({
     where: {
-      isActive: true,
+      isActive: !filters.archived,
+      roles:    { none: { role: 'VIEWER' } },   // Viewers have no trainings
       ...(filters.subordinateIds !== undefined
         ? { id: { in: filters.subordinateIds } }
         : {
@@ -167,38 +171,82 @@ export async function getTrainingIndex(
   const assignments = await prisma.trainingAssignment.findMany({
     where:   { personId },
     select:  {
-      id:          true,
-      trigger:     true,
-      status:      true,
-      dueDate:     true,
-      startedAt:   true,
-      completedAt: true,
-      createdAt:   true,
-      topic:       { select: { name: true, description: true } },
+      id:           true,
+      trigger:      true,
+      trainingType: true,
+      status:       true,
+      dueDate:      true,
+      startedAt:    true,
+      completedAt:  true,
+      createdAt:    true,
+      topic:       {
+        select: {
+          name:         true,
+          description:  true,
+          questionBank: { select: { passingPercentage: true, maxAttempts: true } },
+        },
+      },
       assignedBy:  { select: { name: true } },
+      // Every attempt on this assignment, oldest first
       attempts: {
-        orderBy: { submittedAt: 'desc' },
-        take:    1,
-        select:  { score: true, outcome: true },
+        orderBy: { attemptNo: 'asc' },
+        select:  { attemptNo: true, score: true, outcome: true, submittedAt: true },
+      },
+      questionBankVersion: { select: { versionNo: true, versionLabel: true } },
+      // Material versions pinned to this assignment + when the trainee confirmed reading each
+      materialVersions: {
+        select: {
+          materialId:      true,
+          material:        { select: { title: true } },
+          materialVersion: { select: { versionNo: true, versionLabel: true } },
+        },
+      },
+      materialConfirmations: {
+        select: { materialId: true, confirmedAt: true, material: { select: { title: true } } },
       },
     },
     orderBy: { createdAt: 'desc' },
   })
 
-  return assignments.map((a) => ({
-    id:               a.id,
-    topicName:        a.topic.name,
-    topicDescription: a.topic.description,
-    trigger:          a.trigger,
-    status:           a.status,
-    assignedAt:       a.createdAt,
-    dueDate:          a.dueDate,
-    startedAt:        a.startedAt,
-    completedAt:      a.completedAt,
-    score:            a.attempts[0]?.score   ?? null,
-    outcome:          a.attempts[0]?.outcome ?? null,
-    assignedBy:       a.assignedBy.name,
-  }))
+  return assignments.map((a) => {
+    const latest      = a.attempts[a.attempts.length - 1]
+    const confirmedAt = new Map(a.materialConfirmations.map((c) => [c.materialId, c.confirmedAt]))
+    const pinnedIds   = new Set(a.materialVersions.map((mv) => mv.materialId))
+    const documents = [
+      ...a.materialVersions.map((mv) => ({
+        title:       mv.material.title,
+        version:     `v${mv.materialVersion.versionNo} (${mv.materialVersion.versionLabel})`,
+        confirmedAt: confirmedAt.get(mv.materialId) ?? null,
+      })),
+      // Older assignments have no pinned version — still list what was read
+      ...a.materialConfirmations
+        .filter((c) => !pinnedIds.has(c.materialId))
+        .map((c) => ({ title: c.material.title, version: null, confirmedAt: c.confirmedAt })),
+    ]
+
+    return {
+      id:               a.id,
+      topicName:        a.topic.name,
+      topicDescription: a.topic.description,
+      trigger:          a.trigger,
+      status:           a.status,
+      assignedAt:       a.createdAt,
+      dueDate:          a.dueDate,
+      startedAt:        a.startedAt,
+      completedAt:      a.completedAt,
+      score:            latest?.score   ?? null,
+      outcome:          latest?.outcome ?? null,
+      assignedBy:       a.assignedBy.name,
+      trainingType:     a.trainingType,
+      attempts:         a.attempts,
+      documents,
+      questionVersion:  a.questionBankVersion
+        ? `v${a.questionBankVersion.versionNo} (${a.questionBankVersion.versionLabel})`
+        : null,
+      passingPercentage: a.topic.questionBank?.passingPercentage ?? null,
+      maxAttempts:       a.topic.questionBank?.maxAttempts ?? null,
+    }
+  })
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -210,6 +258,7 @@ export async function getOverdueReport(filters?: {
   unitId?:       string
   sectionId?:    string
   subordinateIds?: string[]
+  archived?:     boolean   // true = deactivated users only (archival list)
 }): Promise<OverdueReportRow[]> {
   const now = new Date()
 
@@ -218,7 +267,7 @@ export async function getOverdueReport(filters?: {
       status:  { in: ['OVERDUE', 'NOT_STARTED', 'IN_PROGRESS'] },
       dueDate: { lt: now },
       person:  {
-        isActive: true,
+        isActive: !filters?.archived,
         ...(filters?.subordinateIds !== undefined
           ? { id: { in: filters.subordinateIds } }
           : {
@@ -295,15 +344,18 @@ export async function getQualificationStatusBoard(filters?: {
   sectionId?:    string
   status?:       string
   subordinateIds?: string[]
+  type?:         QualificationKind   // defaults to ANALYST
+  archived?:     boolean             // true = deactivated users only (archival list)
 }): Promise<QualificationStatusRow[]> {
   // ── Fix Bug 2: cast status to QualStatus enum ─────────────────
   const statusFilter = filters?.status as QualStatus | undefined
 
   const qualifications = await prisma.qualificationRecord.findMany({
     where: {
+      type: filters?.type ?? 'ANALYST',
       ...(statusFilter && { status: statusFilter }),
       person: {
-        isActive: true,
+        isActive: !filters?.archived,
         ...(filters?.subordinateIds !== undefined
           ? { id: { in: filters.subordinateIds } }
           : {
@@ -328,8 +380,14 @@ export async function getQualificationStatusBoard(filters?: {
           department: { select: { name: true } },
         },
       },
-      technique:   { select: { name: true } },
+      technique:   { select: { name: true, code: true } },
       certificate: { select: { certNumber: true } },
+      signatories: {
+        where:   { status: 'SIGNED' },
+        orderBy: { stepOrder: 'desc' },
+        take:    1,
+        select:  { signedBy: { select: { name: true } } },
+      },
     },
     orderBy: { person: { name: 'asc' } },
   })
@@ -341,11 +399,12 @@ export async function getQualificationStatusBoard(filters?: {
       employeeId: q.person.employeeId,
       department: q.person.department?.name ?? null,
     },
-    technique:    q.technique.name,
+    technique:    qualificationSubject(q).name,
     status:       q.status,
     outcome:      q.outcome,
     approvedAt:   q.approvedAt,
     certNumber:   q.certificate?.certNumber ?? null,
+    reviewedBy:   q.signatories[0]?.signedBy?.name ?? null,
   }))
 }
 
@@ -387,8 +446,8 @@ export async function getTrainingHeadStats() {
       },
     }),
     prisma.qualificationRecord.count({ where: { status: 'APPROVED' } }),
-    prisma.refresherTrigger.count({
-      where: { status: { in: ['PENDING', 'OVERDUE'] } },
+    prisma.trainingAssignment.count({
+      where: { trigger: 'REFRESHER', status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
     }),
     prisma.assessmentAttempt.count({ where: { outcome: 'NEEDS_RETRAINING' } }),
   ])
@@ -651,6 +710,7 @@ export async function getTrainingAttendanceRecord(filters: {
   // When set, only assignments this person made are counted — a Trainer's
   // attendance record shows the trainees they themselves assigned.
   assignedById?:   string
+  archived?:       boolean   // true = deactivated users only (archival list)
 }): Promise<TrainingAttendanceRecord> {
   const topic = await prisma.trainingTopic.findUnique({
     where:  { id: filters.topicId },
@@ -677,6 +737,7 @@ export async function getTrainingAttendanceRecord(filters: {
       // Everyone the topic has been assigned to — not just those who have
       // completed it. Whether each person is done is shown by completedAt.
       ...dateWindow,
+      person:      { isActive: !filters.archived },
       ...(filters.subordinateIds !== undefined && { personId: { in: filters.subordinateIds } }),
       ...(filters.assignedById && { assignedById: filters.assignedById }),
     },
@@ -729,10 +790,12 @@ export async function getTrainingAttendanceRecord(filters: {
 // LIST OF TRAINERS — every active Trainer/Guest Trainer, org-wide
 // ─────────────────────────────────────────────────────────────────
 
-export async function getTrainersList(): Promise<TrainerListItem[]> {
+export async function getTrainersList(
+  opts?: { archived?: boolean }   // true = deactivated trainers only (archival list)
+): Promise<TrainerListItem[]> {
   const trainers = await prisma.person.findMany({
     where: {
-      isActive: true,
+      isActive: !opts?.archived,
       roles:    { some: { role: { in: ['TRAINER', 'GUEST_TRAINER'] } } },
     },
     select: {
@@ -829,10 +892,26 @@ export async function getSopSelfReadoutList(filters?: {
 // by a trainer — either picked from the Topics list (topicId set, title
 // follows the topic) or typed in free-form (topicId null). Each row carries
 // a 12-slot boolean array of which months are ticked for the requested year.
+// Each department + unit has its own calendar sheet.
+async function resolveCalendarScope(departmentId: string, unitId: string) {
+  const unit = await prisma.unit.findUnique({
+    where:  { id: unitId },
+    select: { id: true, name: true, departmentId: true, department: { select: { id: true, name: true } } },
+  })
+  if (!unit || unit.departmentId !== departmentId) {
+    throw new Error('Select a valid department and unit')
+  }
+  return { department: unit.department, unit: { id: unit.id, name: unit.name } }
+}
+
 export async function getTrainingCalendar(filters: {
-  year: number
+  year:         number
+  departmentId: string
+  unitId:       string
 }): Promise<TrainingCalendarData> {
+  const scope = await resolveCalendarScope(filters.departmentId, filters.unitId)
   const rows = await prisma.trainingCalendarRow.findMany({
+    where:   { departmentId: filters.departmentId, unitId: filters.unitId },
     orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
     select: {
       id:      true,
@@ -841,7 +920,7 @@ export async function getTrainingCalendar(filters: {
       topic:   { select: { name: true, isActive: true } },
       marks: {
         where:  { year: filters.year },
-        select: { month: true },
+        select: { month: true, completedAt: true, completedBy: { select: { name: true } } },
       },
     },
   })
@@ -865,21 +944,29 @@ export async function getTrainingCalendar(filters: {
   const ordered    = [...topicRows, ...manualRows]
 
   return {
-    year: filters.year,
+    year:       filters.year,
+    department: scope.department,
+    unit:       scope.unit,
     rows: ordered.map((r) => {
-      const months = Array.from({ length: 12 }, () => false)
+      const months      = Array.from({ length: 12 }, () => false)
+      const completions = Array.from({ length: 12 }, () => null as { at: Date; by: string } | null)
       for (const m of r.marks) {
-        if (m.month >= 1 && m.month <= 12) months[m.month - 1] = true
+        if (m.month < 1 || m.month > 12) continue
+        months[m.month - 1] = true
+        if (m.completedAt) completions[m.month - 1] = { at: m.completedAt, by: m.completedBy?.name ?? '—' }
       }
-      return { id: r.id, title: titleOf(r), isTopic: r.topicId !== null, months }
+      return { id: r.id, title: titleOf(r), isTopic: r.topicId !== null, months, completions }
     }),
   }
 }
 
 // Every Active/Pending topic (isActive === true — INACTIVE excluded), with a
-// flag for whether it is already on the calendar. Powers the "Add topics"
-// multi-select picker.
-export async function getAddableTopics(): Promise<{
+// flag for whether it is already on this department + unit's calendar.
+// Powers the "Add topics" multi-select picker.
+export async function getAddableTopics(filters: {
+  departmentId: string
+  unitId:       string
+}): Promise<{
   id:           string
   name:         string
   sopReference: string | null
@@ -892,7 +979,7 @@ export async function getAddableTopics(): Promise<{
       orderBy: { name: 'asc' },
     }),
     prisma.trainingCalendarRow.findMany({
-      where:  { topicId: { not: null } },
+      where:  { topicId: { not: null }, departmentId: filters.departmentId, unitId: filters.unitId },
       select: { topicId: true },
     }),
   ])
@@ -900,13 +987,18 @@ export async function getAddableTopics(): Promise<{
   return topics.map((t) => ({ ...t, alreadyAdded: added.has(t.id) }))
 }
 
-// Bulk-add topic-backed rows. Silently skips ids that are inactive, unknown,
-// or already on the calendar. Returns how many rows were actually created.
+// Bulk-add topic-backed rows to one department + unit calendar. Silently
+// skips ids that are inactive, unknown, or already on that calendar.
+// Returns how many rows were actually created.
 export async function addTrainingCalendarTopics(input: {
-  topicIds: string[]
+  topicIds:     string[]
+  departmentId: string
+  unitId:       string
+  actorId?:     string
 }): Promise<{ added: number }> {
   const ids = Array.from(new Set(input.topicIds ?? [])).filter(Boolean)
   if (ids.length === 0) return { added: 0 }
+  await resolveCalendarScope(input.departmentId, input.unitId)
 
   const valid = await prisma.trainingTopic.findMany({
     where:  { id: { in: ids }, isActive: true },
@@ -916,10 +1008,13 @@ export async function addTrainingCalendarTopics(input: {
 
   const res = await prisma.trainingCalendarRow.createMany({
     data: valid.map((t) => ({
-      topicId: t.id,
-      title:   t.name,
+      topicId:      t.id,
+      title:        t.name,
+      departmentId: input.departmentId,
+      unitId:       input.unitId,
+      createdById:  input.actorId ?? null,
     })),
-    skipDuplicates: true, // topicId is unique
+    skipDuplicates: true, // unique per department + unit + topic
   })
   return { added: res.count }
 }
@@ -972,8 +1067,98 @@ export async function setTrainingCalendarMark(input: {
       update: { markedById: input.actorId },
     })
   } else {
+    const existing = await prisma.trainingCalendarMark.findUnique({
+      where:  { rowId_year_month: { rowId: input.rowId, year: input.year, month: input.month } },
+      select: { completedAt: true },
+    })
+    if (existing?.completedAt) {
+      throw new Error('This training is marked completed — undo the completion before removing the tick')
+    }
     await prisma.trainingCalendarMark.deleteMany({
       where: { rowId: input.rowId, year: input.year, month: input.month },
     })
   }
+}
+
+// Trainer confirms ("Yes, completed") that a planned month's training was
+// given — stops its reminders. `completed: false` undoes a mistaken click.
+export async function setTrainingCalendarCompletion(input: {
+  rowId:     string
+  year:      number
+  month:     number
+  completed: boolean
+  actorId:   string
+}): Promise<void> {
+  const mark = await prisma.trainingCalendarMark.findUnique({
+    where:  { rowId_year_month: { rowId: input.rowId, year: input.year, month: input.month } },
+    select: {
+      id: true, completedAt: true,
+      row: { select: { title: true, department: { select: { name: true } }, unit: { select: { name: true } } } },
+    },
+  })
+  if (!mark) throw new Error('This month is not planned on the calendar')
+  if (input.completed === !!mark.completedAt) return
+
+  await prisma.trainingCalendarMark.update({
+    where: { id: mark.id },
+    data:  input.completed
+      ? { completedAt: new Date(), completedById: input.actorId }
+      : { completedAt: null, completedById: null },
+  })
+
+  await logAuditEvent({
+    userId:        input.actorId,
+    action:        input.completed ? 'APPROVE' : 'UPDATE',
+    module:        'TRAINING_CALENDAR',
+    recordId:      mark.id,
+    recordType:    'TrainingCalendarMark',
+    beforeValue:   { completed: !!mark.completedAt },
+    afterValue:    {
+      completed:  input.completed,
+      training:   mark.row.title,
+      department: mark.row.department?.name,
+      unit:       mark.row.unit?.name,
+      month:      `${input.year}-${String(input.month).padStart(2, '0')}`,
+    },
+    justification: input.completed
+      ? `Planned training "${mark.row.title}" marked completed in the Training Calendar`
+      : `Completion of "${mark.row.title}" undone in the Training Calendar`,
+  })
+}
+
+// Copy the previous year's ticks of one department + unit calendar into the
+// selected year (completion is not copied). Existing ticks are kept; rows of
+// deactivated topics are skipped. Returns how many ticks were added.
+export async function importPreviousYearCalendar(input: {
+  departmentId: string
+  unitId:       string
+  year:         number
+  actorId:      string
+}): Promise<{ imported: number }> {
+  await resolveCalendarScope(input.departmentId, input.unitId)
+  const rows = await prisma.trainingCalendarRow.findMany({
+    where:  { departmentId: input.departmentId, unitId: input.unitId },
+    select: {
+      id: true, topicId: true, topic: { select: { isActive: true } },
+      marks: { where: { year: input.year - 1 }, select: { month: true } },
+    },
+  })
+  const data = rows
+    .filter((r) => !r.topicId || r.topic?.isActive)
+    .flatMap((r) => r.marks.map((m) => ({ rowId: r.id, year: input.year, month: m.month, markedById: input.actorId })))
+  if (data.length === 0) return { imported: 0 }
+
+  const res = await prisma.trainingCalendarMark.createMany({ data, skipDuplicates: true })
+
+  await logAuditEvent({
+    userId:        input.actorId,
+    action:        'CREATE',
+    module:        'TRAINING_CALENDAR',
+    recordId:      `${input.departmentId}:${input.unitId}`,
+    recordType:    'TrainingCalendar',
+    beforeValue:   null,
+    afterValue:    { importedFromYear: input.year - 1, intoYear: input.year, ticksAdded: res.count },
+    justification: `Imported the ${input.year - 1} training calendar schedule into ${input.year}`,
+  })
+  return { imported: res.count }
 }

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { JustificationModal } from '@/components/JustificationModal'
 import { useFeedback } from '@/components/ui/Feedback'
+import { buildTechniqueCode } from '@/modules/qualification/numbering'
 
 interface Department { id: string; name: string;  }
 interface Technique  {
@@ -26,7 +27,6 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
   const [departments,  setDepartments]  = useState<Department[]>([])
   const [form, setForm] = useState({
     name:         '',
-    code:         '',
     type:         'TECHNIQUE',
     departmentId: '',
   })
@@ -48,8 +48,8 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
   function handleSubmitClick(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!form.name || !form.code || !form.departmentId) {
-      setError('Name, code, and department are required.')
+    if (!form.name || !form.departmentId) {
+      setError('Name and department are required.')
       return
     }
     setModalOpen(true)
@@ -78,7 +78,7 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
     const listData = await listRes.json()
     setTechniques(listData.techniques ?? [])
     setShowForm(false)
-    setForm({ name: '', code: '', type: 'TECHNIQUE', departmentId: '' })
+    setForm({ name: '', type: 'TECHNIQUE', departmentId: '' })
   }
 
   return (
@@ -118,15 +118,18 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Code <span className="text-red-500">*</span>
+                  Code
                 </label>
                 <input
-                  value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                  placeholder="e.g. HPLC-001"
-                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
+                  value={form.name.trim() ? buildTechniqueCode(form.name) : ''}
+                  readOnly
+                  placeholder="Generated from the name"
+                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none bg-gray-50 text-gray-500"
                   style={{ borderColor: '#d1d5db' }}
                 />
+                <p className="text-xs text-gray-400 mt-1">
+                  Generated automatically. A number is added if the code is already in use.
+                </p>
               </div>
             </div>
 

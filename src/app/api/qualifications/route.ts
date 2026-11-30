@@ -4,7 +4,8 @@ import {
   getQualifications,
   createQualification,
 } from '@/modules/qualification'
-import { canManageQualifications } from '@/lib/permissions'
+import { canManageQualifications, canViewReviewerQualifications } from '@/lib/permissions'
+import { parseKind } from '@/modules/qualification/kinds'
 import { getSubordinateIds, getTeamIds } from '@/lib/subordinates'
 import { hasOrgWideQualificationAccess, ORG_WIDE_SCOPES } from '@/lib/qualification-access'
 
@@ -28,6 +29,12 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const scope  = searchParams.get('scope') ?? 'relevant'
   const userId = session.user.id
+  const type   = parseKind(searchParams.get('type'))
+
+  // Reviewer qualifications — Viewer and QA department only
+  if (type === 'REVIEWER' && !canViewReviewerQualifications(session.user)) {
+    return NextResponse.json({ message: 'Only the Viewer and QA department can see reviewer qualifications.' }, { status: 403 })
+  }
 
   // Trainees see only the records that concern them (own / created / supervised / sign-off)
   if (!hasOrgWideQualificationAccess(session.user) && (ORG_WIDE_SCOPES as readonly string[]).includes(scope)) {
@@ -35,6 +42,7 @@ export async function GET(req: NextRequest) {
   }
 
   const baseFilters = {
+    type,
     techniqueId: searchParams.get('techniqueId') ?? undefined,
     status:      searchParams.get('status')      ?? undefined,
     fromDate:    searchParams.get('fromDate')    ?? undefined,

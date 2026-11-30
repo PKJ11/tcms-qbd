@@ -17,6 +17,7 @@ export async function GET(
   const parties = await prisma.qualificationRecord.findUnique({
     where:  { id: params.id },
     select: {
+      type:        true,
       person:      { select: { id: true } },
       initiatedBy: { select: { id: true } },
       supervisor:  { select: { id: true } },
@@ -36,6 +37,9 @@ export async function GET(
       description: true,
       uploadedAt:  true,
       uploadedBy:  { select: { id: true, name: true } },
+      removedAt:     true,
+      removedReason: true,
+      removedBy:     { select: { id: true, name: true } },
     },
     orderBy: { uploadedAt: 'desc' },
   })

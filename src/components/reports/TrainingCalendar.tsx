@@ -4,17 +4,67 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { TrainingCalendarData } from '@/modules/reports'
 import { useFeedback } from '@/components/ui/Feedback'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { formatDateTime } from '@/lib/utils'
+import { exportWithJustification } from '@/lib/export-with-justification'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 interface AddableTopic { id: string; name: string; sopReference: string | null; alreadyAdded: boolean }
+interface OrgUnit       { id: string; name: string }
+interface OrgDepartment { id: string; name: string; units: OrgUnit[] }
 
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1, CURRENT_YEAR + 2]
 
-export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
+type CellState = 'empty' | 'planned' | 'due' | 'overdue' | 'completed'
+
+const CELL_STYLES: Record<CellState, { bg: string; border: string; color: string; label: string }> = {
+  empty:     { bg: '#fff',    border: '#d1d5db', color: '#fff',    label: 'Not planned' },
+  planned:   { bg: '#fff',    border: '#2d6a4f', color: '#2d6a4f', label: 'Planned' },
+  due:       { bg: '#fef3c7', border: '#d97706', color: '#b45309', label: 'Due — reminders on' },
+  overdue:   { bg: '#fee2e2', border: '#dc2626', color: '#dc2626', label: 'Overdue — not marked completed' },
+  completed: { bg: '#166534', border: '#166534', color: '#fff',    label: 'Completed' },
+}
+
+// Same rule as the reminders: due from 2 days before the planned month,
+// overdue once the month has ended without being marked completed.
+function cellState(planned: boolean, completion: unknown, year: number, monthIndex: number): CellState {
+  if (!planned) return 'empty'
+  if (completion) return 'completed'
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const start = new Date(year, monthIndex, 1); start.setDate(start.getDate() - 2)
+  const end   = new Date(year, monthIndex + 1, 0)
+  if (today > end) return 'overdue'
+  if (today >= start) return 'due'
+  return 'planned'
+}
+
+export function TrainingCalendar({
+  canEdit, defaultDepartmentId = '', defaultUnitId = '', defaultYear,
+}: {
+  canEdit:              boolean
+  defaultDepartmentId?: string   // opens on the viewer's own department/unit
+  defaultUnitId?:       string
+  defaultYear?:         number   // e.g. from a reminder notification link
+}) {
   const { confirm, toast } = useFeedback()
-  const [year, setYear] = useState(CURRENT_YEAR)
+  const [year, setYear] = useState(defaultYear && YEARS.includes(defaultYear) ? defaultYear : CURRENT_YEAR)
+  // Clicked planned month → completion dialog
+  const [cellMenu, setCellMenu] = useState<{ rowId: string; title: string; monthIndex: number } | null>(null)
+  const [importing, setImporting] = useState(false)
+  // Every department + unit keeps its own calendar sheet
+  const [departments,  setDepartments]  = useState<OrgDepartment[]>([])
+  const [departmentId, setDepartmentId] = useState(defaultDepartmentId)
+  const [unitId,       setUnitId]       = useState(defaultUnitId)
+  const units    = departments.find((d) => d.id === departmentId)?.units ?? []
+  const hasScope = !!departmentId && !!unitId
+  const scopeParams = useMemo(() => ({ departmentId, unitId }), [departmentId, unitId])
+
+  useEffect(() => {
+    fetch('/api/departments')
+      .then((res) => res.json())
+      .then((json) => setDepartments(json.departments ?? []))
+  }, [])
   const [data, setData] = useState<TrainingCalendarData | null>(null)
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -33,10 +83,11 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
   const [adding, setAdding] = useState(false)
 
   const fetchCalendar = useCallback(async () => {
+    if (!hasScope) { setData(null); return }
     setLoading(true)
     setError(null)
     try {
-      const params = new URLSearchParams({ year: String(year) })
+      const params = new URLSearchParams({ year: String(year), ...scopeParams })
       const res  = await fetch(`/api/reports/training-calendar?${params}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.message ?? 'Could not load calendar. Please try again.')
@@ -47,23 +98,27 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
     } finally {
       setLoading(false)
     }
-  }, [year])
+  }, [year, hasScope, scopeParams])
 
   useEffect(() => { fetchCalendar() }, [fetchCalendar])
 
-  // A different year is a different sheet — clear the "saved" flag
-  useEffect(() => { setSaveState('idle') }, [year])
+  // A different year or department/unit is a different sheet — clear the
+  // "saved" flag and close the topic picker
+  useEffect(() => { setSaveState('idle') }, [year, departmentId, unitId])
+  useEffect(() => { setPickerOpen(false) }, [departmentId, unitId])
 
   const fetchAddable = useCallback(async () => {
+    if (!hasScope) return
     setAddableLoading(true)
     try {
-      const res  = await fetch('/api/reports/training-calendar?addable=1')
+      const params = new URLSearchParams({ addable: '1', ...scopeParams })
+      const res  = await fetch(`/api/reports/training-calendar?${params}`)
       const json = await res.json()
       setAddable(json.topics ?? [])
     } finally {
       setAddableLoading(false)
     }
-  }, [])
+  }, [hasScope, scopeParams])
 
   async function post(payload: Record<string, unknown>) {
     setSaveState('saving')
@@ -107,13 +162,60 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
     if (selected.size === 0) return
     setAdding(true)
     try {
-      await post({ action: 'addTopics', topicIds: Array.from(selected) })
+      await post({ action: 'addTopics', topicIds: Array.from(selected), departmentId, unitId })
       setSelected(new Set())
       await Promise.all([fetchCalendar(), fetchAddable()])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add topics')
     } finally {
       setAdding(false)
+    }
+  }
+
+  function onCellClick(row: TrainingCalendarData['rows'][number], monthIndex: number) {
+    if (!canEdit) return
+    if (row.months[monthIndex]) setCellMenu({ rowId: row.id, title: row.title, monthIndex })
+    else toggleCell(row.id, monthIndex, false)
+  }
+
+  async function setCompleted(rowId: string, monthIndex: number, completed: boolean) {
+    if (completed === false) {
+      const ok = await confirm({
+        title:        'Undo completion?',
+        message:      'The month goes back to planned and reminders to the trainers start again.',
+        confirmLabel: 'Undo completion',
+        tone:         'danger',
+      })
+      if (!ok) return
+    }
+    setCellMenu(null)
+    try {
+      await post({ action: 'setCompleted', rowId, year, month: monthIndex + 1, completed })
+      toast.success(completed ? 'Marked completed — reminders stopped.' : 'Completion undone.')
+      fetchCalendar()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update completion')
+    }
+  }
+
+  async function importPreviousYear() {
+    const ok = await confirm({
+      title:        `Import the ${year - 1} schedule into ${year}?`,
+      message:      `Every month ticked in ${year - 1} for this department and unit is ticked in ${year} too. Existing ${year} ticks are kept; completion is not copied. You can change the schedule afterwards.`,
+      confirmLabel: 'Import',
+    })
+    if (!ok) return
+    setImporting(true)
+    try {
+      const json = await post({ action: 'importPreviousYear', departmentId, unitId, year })
+      toast.success(json.imported > 0
+        ? `Imported ${json.imported} planned month(s) from ${year - 1}.`
+        : `Nothing to import — no new ticks found in ${year - 1}.`)
+      fetchCalendar()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import the previous year')
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -166,8 +268,9 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
   }
 
   function handleExport(format: 'csv' | 'pdf') {
-    const params = new URLSearchParams({ year: String(year), format })
-    window.open(`/api/reports/training-calendar?${params}`, '_blank')
+    if (!hasScope) return
+    const params = new URLSearchParams({ year: String(year), format, ...scopeParams })
+    exportWithJustification(`/api/reports/training-calendar?${params}`, { title: `Export Training Calendar — ${format === 'pdf' ? 'PDF' : 'Excel'}` })
   }
 
   return (
@@ -177,22 +280,24 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
         <div>
           <h2 className="text-sm font-semibold text-gray-700">Training Calendar</h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            Organisation-wide yearly training plan. {canEdit
-              ? 'Add trainings from the Topics list, then tick a month when each is planned to be given. Every change saves automatically — there is no Save button.'
+            Department and unit wise yearly training plan — each department + unit has its own sheet. {canEdit
+              ? 'Add trainings from the Topics list, then tick a month when each is planned to be given. Click a ticked month to mark it completed. Every change saves automatically — there is no Save button.'
               : 'View only — a Trainer maintains the ticks.'} Format QbD/QA/F/007-03
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => handleExport('csv')}
-            className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2"
+            disabled={!hasScope}
+            className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2 disabled:opacity-40"
             style={{ borderColor: '#e5e7eb', color: '#374151' }}
           >
-            Export CSV
+            Export Excel
           </button>
           <button
             onClick={() => handleExport('pdf')}
-            className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2"
+            disabled={!hasScope}
+            className="px-4 py-2 rounded-lg text-sm font-medium border flex items-center gap-2 disabled:opacity-40"
             style={{ borderColor: '#e5e7eb', color: '#374151' }}
           >
             Export PDF
@@ -200,8 +305,33 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
         </div>
       </div>
 
-      {/* Year picker */}
+      {/* Department → Unit → Year */}
       <div className="bg-white rounded-xl border p-4 mb-4 flex items-center gap-3 flex-wrap" style={{ borderColor: '#e5e7eb' }}>
+        <select
+          value={departmentId}
+          onChange={(e) => { setDepartmentId(e.target.value); setUnitId('') }}
+          aria-label="Department"
+          className="px-3 py-2 rounded-lg border text-sm outline-none"
+          style={{ borderColor: '#e5e7eb' }}
+        >
+          <option value="">Select department</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </select>
+        <select
+          value={unitId}
+          onChange={(e) => setUnitId(e.target.value)}
+          disabled={!departmentId}
+          aria-label="Unit"
+          className="px-3 py-2 rounded-lg border text-sm outline-none disabled:opacity-40"
+          style={{ borderColor: '#e5e7eb' }}
+        >
+          <option value="">Select unit</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.id}>{u.name}</option>
+          ))}
+        </select>
         <select
           value={year}
           onChange={(e) => setYear(Number(e.target.value))}
@@ -213,11 +343,23 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
           ))}
         </select>
 
-        {canEdit && (
+        {canEdit && hasScope && (
+          <button
+            type="button"
+            onClick={importPreviousYear}
+            disabled={importing}
+            className="px-4 py-2 rounded-lg text-sm font-medium border ml-auto disabled:opacity-40"
+            style={{ borderColor: '#e5e7eb', color: '#2d6a4f' }}
+            title={`Copy the ${year - 1} ticks of this department and unit into ${year}`}
+          >
+            {importing ? 'Importing…' : `Import ${year - 1} schedule`}
+          </button>
+        )}
+        {canEdit && hasScope && (
           <button
             type="button"
             onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-white ml-auto"
+            className="px-4 py-2 rounded-lg text-sm font-medium text-white"
             style={{ background: '#2d6a4f' }}
           >
             {pickerOpen ? 'Close topic picker' : '+ Add topics'}
@@ -232,13 +374,13 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
       )}
 
       {/* Topic picker panel */}
-      {canEdit && pickerOpen && (
+      {canEdit && hasScope && pickerOpen && (
         <div className="bg-white rounded-xl border mb-4" style={{ borderColor: '#e5e7eb' }}>
           <div className="px-4 py-3 flex items-center gap-3" style={{ borderBottom: '1px solid #f3f4f6' }}>
             <div className="flex-1">
               <h3 className="text-sm font-semibold text-gray-700">Add trainings from the Topics list</h3>
               <p className="text-xs text-gray-400 mt-0.5">
-                Every Active and Pending topic. Tick as many as you like, then add them all in one go.
+                Every Active and Pending topic, for {data?.department.name ?? 'this department'} · {data?.unit.name ?? 'this unit'}. Tick as many as you like, then add them all in one go.
               </p>
             </div>
             <button
@@ -325,13 +467,23 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
         </div>
       )}
 
-      {loading ? (
+      {!hasScope ? (
+        <div className="bg-white rounded-xl border px-5 py-12 text-center text-sm text-gray-400" style={{ borderColor: '#e5e7eb' }}>
+          Select a department and unit to see its training calendar.
+        </div>
+      ) : loading ? (
         <div className="p-4">
           <SkeletonRows rows={4} label="Loading calendar" />
         </div>
       ) : data ? (
         <div className="bg-white rounded-xl border overflow-x-auto" style={{ borderColor: '#e5e7eb' }}>
           <div className="px-5 py-3 text-sm flex items-center gap-2" style={{ borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+            <span className="text-gray-400">Department: </span>
+            <span className="font-semibold text-gray-900">{data.department.name}</span>
+            <span className="text-gray-300 mx-1">·</span>
+            <span className="text-gray-400">Unit: </span>
+            <span className="font-semibold text-gray-900">{data.unit.name}</span>
+            <span className="text-gray-300 mx-1">·</span>
             <span className="text-gray-400">Year: </span>
             <span className="font-semibold text-gray-900">{data.year}</span>
 
@@ -410,28 +562,36 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
                         </span>
                       )}
                     </td>
-                    {row.months.map((on, mi) => (
-                      <td key={mi} className="px-2 py-2 text-center">
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => toggleCell(row.id, mi, on)}
-                          aria-label={`${MONTHS[mi]} ${on ? 'ticked' : 'not ticked'}`}
-                          className="w-6 h-6 rounded border flex items-center justify-center mx-auto disabled:cursor-default"
-                          style={{
-                            borderColor: on ? '#2d6a4f' : '#d1d5db',
-                            background:  on ? '#2d6a4f' : '#fff',
-                            color:       '#fff',
-                          }}
-                        >
-                          {on && (
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                              <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                          )}
-                        </button>
-                      </td>
-                    ))}
+                    {row.months.map((on, mi) => {
+                      const st  = cellState(on, row.completions[mi], data.year, mi)
+                      const sty = CELL_STYLES[st]
+                      const done = row.completions[mi]
+                      return (
+                        <td key={mi} className="px-2 py-2 text-center">
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={() => onCellClick(row, mi)}
+                            aria-label={`${MONTHS[mi]}: ${sty.label}`}
+                            title={done
+                              ? `Completed by ${done.by} on ${formatDateTime(done.at)}`
+                              : on ? `${sty.label}${canEdit ? ' — click to mark completed' : ''}` : (canEdit ? 'Click to plan this month' : '')}
+                            className="w-6 h-6 rounded border flex items-center justify-center mx-auto disabled:cursor-default"
+                            style={{ borderColor: sty.border, background: sty.bg, color: sty.color }}
+                          >
+                            {st === 'completed' ? (
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                <polyline points="17 6 8 15 4 11" /><polyline points="22 8 13 17 11.5 15.5" />
+                              </svg>
+                            ) : on ? (
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                <polyline points="20 6 9 17 4 12" />
+                              </svg>
+                            ) : null}
+                          </button>
+                        </td>
+                      )
+                    })}
                     {canEdit && (
                       <td className="px-2 py-2 text-center">
                         <button
@@ -452,8 +612,78 @@ export function TrainingCalendar({ canEdit }: { canEdit: boolean }) {
               )}
             </tbody>
           </table>
+
+          {/* Legend */}
+          <div className="px-5 py-3 flex flex-wrap items-center gap-4 text-xs text-gray-500" style={{ borderTop: '1px solid #f3f4f6' }}>
+            {(['planned', 'due', 'overdue', 'completed'] as const).map((k) => (
+              <span key={k} className="flex items-center gap-1.5">
+                <span className="w-3.5 h-3.5 rounded border inline-block" style={{ borderColor: CELL_STYLES[k].border, background: CELL_STYLES[k].bg }} />
+                {CELL_STYLES[k].label}
+              </span>
+            ))}
+            <span className="text-gray-400">
+              Reminders go to this department + unit&apos;s Trainers at 10:00 and 16:00 from 2 days before the planned month until marked completed.
+            </span>
+          </div>
         </div>
       ) : null}
+
+      {/* Planned month → mark completed / remove / undo */}
+      {cellMenu && data && (() => {
+        const row  = data.rows.find((r) => r.id === cellMenu.rowId)
+        const done = row?.completions[cellMenu.monthIndex] ?? null
+        return (
+          <div
+            role="dialog" aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center px-4"
+            style={{ background: 'rgba(0,0,0,0.4)' }}
+            onClick={(e) => { if (e.target === e.currentTarget) setCellMenu(null) }}
+          >
+            <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6" style={{ border: '1px solid #e5e7eb' }}>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                {MONTHS[cellMenu.monthIndex]} {data.year} · {data.department.name} · {data.unit.name}
+              </p>
+              <h3 className="text-base font-semibold text-gray-900 mt-1">{cellMenu.title}</h3>
+
+              {done ? (
+                <>
+                  <p className="text-sm mt-3 px-3 py-2 rounded-lg" style={{ background: '#f0fdf4', color: '#166534' }}>
+                    ✓ Completed by {done.by} on {formatDateTime(done.at)}
+                  </p>
+                  <div className="flex justify-end gap-2 mt-5">
+                    <button onClick={() => setCellMenu(null)} className="px-4 py-2 rounded-lg text-sm border font-medium" style={{ borderColor: '#e5e7eb', color: '#374151' }}>
+                      Close
+                    </button>
+                    <button onClick={() => setCompleted(cellMenu.rowId, cellMenu.monthIndex, false)} className="px-4 py-2 rounded-lg text-sm border font-medium" style={{ borderColor: '#fecaca', color: '#dc2626' }}>
+                      Undo completion
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-gray-600 mt-3">Has this training been completed?</p>
+                  <p className="text-xs text-gray-400 mt-1">Marking it completed stops the reminders to the trainers.</p>
+                  <div className="flex flex-wrap justify-end gap-2 mt-5">
+                    <button
+                      onClick={() => { const c = cellMenu; setCellMenu(null); toggleCell(c.rowId, c.monthIndex, true) }}
+                      className="px-4 py-2 rounded-lg text-sm border font-medium mr-auto"
+                      style={{ borderColor: '#e5e7eb', color: '#6b7280' }}
+                    >
+                      Remove tick
+                    </button>
+                    <button onClick={() => setCellMenu(null)} className="px-4 py-2 rounded-lg text-sm border font-medium" style={{ borderColor: '#e5e7eb', color: '#374151' }}>
+                      Not yet
+                    </button>
+                    <button onClick={() => setCompleted(cellMenu.rowId, cellMenu.monthIndex, true)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: '#166534' }}>
+                      Yes, completed
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

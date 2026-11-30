@@ -37,7 +37,7 @@ export default async function DashboardLayout({
         {/* Top bar */}
         <TopBar user={session.user} />
 
-        <ActiveTrainingsModal />
+        {!(session.user.roles as string[]).includes('VIEWER') && <ActiveTrainingsModal />}
         <SessionTimeoutManager />
 
         {showExpiryWarn && (

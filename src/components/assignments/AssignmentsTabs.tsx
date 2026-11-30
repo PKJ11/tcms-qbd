@@ -10,13 +10,20 @@ export function AssignmentsTabs({
   isManager,
   canAssign,
   canRevert,
+  showMine = true,
 }: {
   canMonitor: boolean
   isManager:  boolean
   canAssign?: boolean
   canRevert?: boolean
+  showMine?:  boolean   // false for Viewers — they have no trainings of their own
 }) {
-  const [tab, setTab] = useState<'mine' | 'all' | 'assigned'>('mine')
+  const [tab, setTab] = useState<'mine' | 'all' | 'assigned'>(showMine ? 'mine' : 'all')
+
+  // Viewer: organisation-wide monitoring only
+  if (!showMine) {
+    return <AllAssignmentsList isManager={false} canRevert={false} />
+  }
 
   // If user cannot monitor others and cannot assign, just show their own — no tabs needed
   if (!canMonitor && !canAssign) {

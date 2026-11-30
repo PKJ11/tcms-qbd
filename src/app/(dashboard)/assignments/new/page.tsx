@@ -7,7 +7,7 @@ import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 export default async function NewAssignmentPage({
   searchParams,
 }: {
-  searchParams: { topicId?: string }
+  searchParams: { topicId?: string; trigger?: string }
 }) {
   const session = await getSession()
   if (!session) redirect('/login')
@@ -17,6 +17,7 @@ export default async function NewAssignmentPage({
   const topics = await getActiveTopicsForAssignment()
 
   const hasTopic = !!searchParams.topicId && topics.some((t) => t.id === searchParams.topicId)
+  const isRefresher = searchParams.trigger?.toUpperCase() === 'REFRESHER'
 
   return (
     <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>
@@ -32,13 +33,13 @@ export default async function NewAssignmentPage({
             </svg>
             {hasTopic ? 'Back to topic' : 'Back to assignments'}
           </a>
-          <h1 className="text-2xl font-bold text-gray-900">Assign training</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{isRefresher ? 'Assign refresher training' : 'Assign training'}</h1>
           <p className="text-sm text-gray-500 mt-1">
             Assign to an entire department in one action, or individually.
           </p>
         </div>
 
-        <AssignTrainingForm topics={topics} initialTopicId={searchParams.topicId} />
+        <AssignTrainingForm topics={topics} initialTopicId={searchParams.topicId} initialTrigger={isRefresher ? 'REFRESHER' : 'SCHEDULE'} />
       </div>
     </div>
   )

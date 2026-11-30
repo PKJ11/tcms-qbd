@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireExportJustification } from '@/lib/export-audit'
 import { getSession } from '@/lib/auth'
 import {
   getQualificationById,
   signQualification,
   rejectQualification,
-  isAssignedApproverForNextStep,
+  returnQualification,
+  resubmitQualification,
 } from '@/modules/qualification'
 import { canManageQualifications } from '@/lib/permissions'
 import { canViewQualificationRecord } from '@/lib/qualification-access'
@@ -32,6 +34,8 @@ export async function GET(
   const format = req.nextUrl.searchParams.get('format')
 
   if (format === 'pdf') {
+    const exportDenied = await requireExportJustification(req, session.user, { report: 'Qualification Record', format: 'PDF', recordId: params.id })
+    if (exportDenied) return exportDenied
     const buffer = await renderReportPdf(
       QualificationRecordPdf({
         qual: qualification,
@@ -60,7 +64,7 @@ export async function PATCH(
   }
 
   const body = await req.json()
-  const { justification, action, password, nextAssigneeId } = body
+  const { justification, action, password, nextAssigneeId, changesRequired } = body
 
   if (!justification) {
     return NextResponse.json(
@@ -84,16 +88,30 @@ export async function PATCH(
       })
     }
 
-    if (action === 'reject') {
-      // QA department users, or the assigned approver of the current sign-off step
-      if (
-        !canManageQualifications(session.user) &&
-        !(await isAssignedApproverForNextStep(params.id, session.user.id))
-      ) {
+    // Approver decisions other than "approve" — the assigned approver of the
+    // current step only (checked in the action), password as e-signature.
+    if (action === 'return' || action === 'reject') {
+      if (!password) {
+        return NextResponse.json({ message: 'Password is required' }, { status: 400 })
+      }
+      if (action === 'return') {
+        if (!changesRequired) {
+          return NextResponse.json({ message: 'Describe the changes required' }, { status: 400 })
+        }
+        await returnQualification(params.id, justification, changesRequired, password, session.user.id)
+        return NextResponse.json({ message: 'Qualification returned for changes' })
+      }
+      await rejectQualification(params.id, justification, password, session.user.id)
+      return NextResponse.json({ message: 'Qualification rejected' })
+    }
+
+    // Creator side — resubmit a returned record (QA department Trainer/Trainee)
+    if (action === 'resubmit') {
+      if (!canManageQualifications(session.user)) {
         return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
       }
-      await rejectQualification(params.id, justification, session.user.id)
-      return NextResponse.json({ message: 'Qualification rejected' })
+      await resubmitQualification(params.id, justification, session.user.id)
+      return NextResponse.json({ message: 'Qualification resubmitted' })
     }
 
     return NextResponse.json({ message: 'Unknown action' }, { status: 400 })

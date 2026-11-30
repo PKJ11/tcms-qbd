@@ -2,11 +2,11 @@
 
 import { prisma } from '@/lib/prisma'
 import { logAuditEvent } from '@/modules/audit-trail'
-import { createPersonSchema, updatePersonSchema } from './schema'
+import { createPersonSchema, updatePersonSchema, isManagerOptional, MANAGER_REQUIRED_MESSAGE } from './schema'
 import type { CreatePersonInput, UpdatePersonInput } from './types'
 import type { AppRole } from '@/lib/types'
 import bcrypt from 'bcryptjs'
-import { autoAssignInductionTraining, autoAssignTopicGroupInduction } from '@/modules/assignments'
+import { autoAssignInductionTraining, autoAssignDefaultTopicsInduction, cancelOpenTrainingsForViewer } from '@/modules/assignments'
 import { sendEmail } from '@/lib/email'
 import { verifyUserPassword } from '@/lib/auth'
 import { getPasswordPolicy } from '@/lib/password-policy'
@@ -70,9 +70,11 @@ export async function getPersons(filters?: {
   role?:           string
   isActive?:       boolean
   search?:         string
+  assignable?:     boolean   // only people who may receive trainings (no Viewers)
 }) {
   const persons = await prisma.person.findMany({
     where: {
+      ...(filters?.assignable && { roles: { none: { role: 'VIEWER' as const } } }),
       ...(filters?.isActive !== undefined && { isActive: filters.isActive }),
       ...(filters?.subordinateIds && filters.subordinateIds.length > 0
         ? { id: { in: filters.subordinateIds } }
@@ -288,7 +290,7 @@ export async function createPerson(
     }
 
     try {
-      await autoAssignTopicGroupInduction(
+      await autoAssignDefaultTopicsInduction(
         person.id,
         person.department.id,
         person.unit.id,
@@ -298,7 +300,7 @@ export async function createPerson(
         scopedTopicIds
       )
     } catch (error) {
-      console.error('[AUTO-ASSIGN TOPIC GROUP ERROR]', error)
+      console.error('[AUTO-ASSIGN DEFAULT TOPICS ERROR]', error)
     }
   }
 
@@ -329,6 +331,17 @@ export async function updatePerson(
   })
 
   if (!before) throw new Error('Person not found')
+
+  // Reporting manager is compulsory unless the person has Viewer access.
+  // Checked only when this edit sets roles or the manager (a plain
+  // activate/deactivate must not be blocked by it).
+  if (input.roles !== undefined || input.managerId !== undefined) {
+    const finalRoles   = input.roles ?? before.roles.map((r) => r.role)
+    const finalManager = input.managerId !== undefined ? input.managerId?.trim() : before.manager?.id
+    if (!isManagerOptional(finalRoles) && !finalManager) {
+      throw new Error(MANAGER_REQUIRED_MESSAGE)
+    }
+  }
 
   if (input.email) {
     const emailNormalized = input.email.trim().toLowerCase()
@@ -377,6 +390,12 @@ export async function updatePerson(
     },
     select: PERSON_SELECT,
   })
+
+  // Viewers have no trainings — cancel open ones when the Viewer role is given
+  const wasViewer = before.roles.some((r) => r.role === 'VIEWER')
+  if (!wasViewer && after.roles.some((r) => r.role === 'VIEWER')) {
+    await cancelOpenTrainingsForViewer(id, actorId, 'Viewer role assigned — Viewers have no trainings')
+  }
 
   const beforeFlat = { ...before, roles: before.roles.map((r) => r.role) }
   const afterFlat  = { ...after,  roles: after.roles.map((r) => r.role) }

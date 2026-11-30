@@ -116,7 +116,7 @@ async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports 
             <QuickLink href="/assignments/new"       label="Assign training"      description="Assign to a person or department"           icon="clipboard" />
             <QuickLink href="/content/upload"        label="Upload material"       description="Add a new training document or video"       icon="folder" />
             <QuickLink href="/qualifications/new"    label="New qualification"     description="Start an analyst qualification record"      icon="award" />
-            <QuickLink href="/refresher/new"         label="Trigger refresher"     description="Planned or deviation-triggered refresher"  icon="refresh" />
+            <QuickLink href="/assignments/new?trigger=refresher" label="Assign refresher" description="Refresher training — same flow as scheduled"  icon="refresh" />
             {canViewReports && (
               <QuickLink href="/reports"             label="View reports"          description="Training matrix, overdue, qualification"   icon="bar-chart" />
             )}
@@ -414,8 +414,8 @@ export default async function DashboardPage() {
       {/* What needs doing now — first, for every role */}
       <PendingActions userId={user.id} isTrainer={hasAnyRole(user, ['TRAINER'])} />
 
-      {/* Everyone can attend training, regardless of role */}
-      <MyTrainingSection userId={user.id} />
+      {/* Everyone except Viewers attends training (Viewers only monitor) */}
+      {!hasAnyRole(user, ['VIEWER']) && <MyTrainingSection userId={user.id} />}
 
       {/* Additional role-specific dashboard content */}
       {hasAnyRole(user, ['TRAINER', 'GUEST_TRAINER']) && (

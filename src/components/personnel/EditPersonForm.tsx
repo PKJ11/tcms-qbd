@@ -6,6 +6,7 @@ import { JustificationModal } from '@/components/JustificationModal'
 import { TransferTrainingModal } from '@/components/personnel/TransferTrainingModal'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import type { AppRole } from '@/lib/types'
+import { isManagerOptional, MANAGER_REQUIRED_MESSAGE } from '@/modules/personnel/schema'
 
 interface Section    { id: string; name: string; code: string }
 interface Unit       { id: string; name: string; code: string; sections: Section[] }
@@ -124,6 +125,9 @@ export function EditPersonForm({ person, departments }: Props) {
 
   const availableRoles = employeeType === 'QBD' ? QBD_ROLES : employeeType === 'CONTRACTUAL' ? CONTRACTUAL_ROLES : []
 
+  // Reporting manager is compulsory unless the person has Viewer access
+  const managerOptional = employeeType !== 'GUEST' && isManagerOptional(roles)
+
   function handleSubmitClick(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -139,6 +143,10 @@ export function EditPersonForm({ person, departments }: Props) {
     }
     if (employeeType !== 'GUEST' && roles.length === 0) {
       setError('Select at least one role.')
+      return
+    }
+    if (!managerOptional && !managerId) {
+      setError(MANAGER_REQUIRED_MESSAGE)
       return
     }
 
@@ -420,7 +428,9 @@ export function EditPersonForm({ person, departments }: Props) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
               Reporting Manager
-              <span className="text-gray-400 font-normal ml-1">(optional)</span>
+              {managerOptional
+                ? <span className="text-gray-400 font-normal ml-1">(optional for Viewer access)</span>
+                : <span className="text-red-500"> *</span>}
             </label>
             <select
               value={managerId}
@@ -438,7 +448,7 @@ export function EditPersonForm({ person, departments }: Props) {
                   ? 'Select a department first'
                   : managers.length === 0
                   ? 'No managers available in this department'
-                  : 'No reporting manager'}
+                  : managerOptional ? 'No reporting manager' : 'Select reporting manager'}
               </option>
               {managers.map((m) => (
                 <option key={m.id} value={m.id}>

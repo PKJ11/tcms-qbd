@@ -13,6 +13,8 @@ import type {
 } from './types'
 import { canManageQualifications, canSignQcStep, canSignQaStep } from '@/lib/permissions'
 import { verifyUserPassword } from '@/lib/auth'
+import { buildTechniqueCode, finalCertNumber } from './numbering'
+import { qualificationSubject, REVIEWER_SUBJECT, type QualificationKind } from './kinds'
 
 // ── Shared selects ────────────────────────────────────────────────
 
@@ -34,6 +36,7 @@ const TECHNIQUE_SELECT = {
 
 const QUALIFICATION_SELECT = {
   id:          true,
+  type:        true,
   status:      true,
   outcome:     true,
   performedOn: true,
@@ -83,7 +86,7 @@ const QUALIFICATION_SELECT = {
       fileUrl:    true,
     },
   },
-  _count: { select: { scannedDocuments: true } },
+  _count: { select: { scannedDocuments: { where: { removedAt: null } } } },
 } as const
 
 // ── Shared helper — load a person's roles + department for authz checks ──
@@ -141,15 +144,17 @@ export async function createTechnique(
   const parsed = createTechniqueSchema.safeParse(input)
   if (!parsed.success) throw new Error(parsed.error.message)
 
-  const existing = await prisma.technique.findUnique({
-    where: { code: input.code },
-  })
-  if (existing) throw new Error('A technique with this code already exists')
+  // Code is generated from the name (e.g. "HPLC Analysis" -> TQ-HPLC-ANALYSIS);
+  // a -2, -3 ... suffix is added if that code is already taken.
+  let code = buildTechniqueCode(input.name)
+  for (let n = 2; await prisma.technique.findUnique({ where: { code } }); n++) {
+    code = buildTechniqueCode(input.name, n)
+  }
 
   const technique = await prisma.technique.create({
     data: {
       name:         input.name,
-      code:         input.code,
+      code,
       type:         input.type,
       departmentId: input.departmentId,
     },
@@ -164,7 +169,7 @@ export async function createTechnique(
     beforeValue:   null,
     afterValue:    {
       name: input.name,
-      code: input.code,
+      code,
       type: input.type,
     },
     justification,
@@ -178,6 +183,7 @@ export async function createTechnique(
 // ─────────────────────────────────────────────────────────────────
 
 export async function getQualifications(filters?: {
+  type?:               QualificationKind   // defaults to ANALYST
   personId?:           string   // qualifications about this person (they are the analyst)
   initiatedById?:      string   // qualifications this person created
   supervisorId?:       string   // qualifications this person supervised
@@ -192,7 +198,7 @@ export async function getQualifications(filters?: {
   fromDate?:           string   // 'YYYY-MM-DD' — period filter on initiatedAt, lower bound
   toDate?:             string   // 'YYYY-MM-DD' — period filter on initiatedAt, upper bound
 }) {
-  const where: Record<string, unknown> = {}
+  const where: Record<string, unknown> = { type: filters?.type ?? 'ANALYST' }
 
   if (filters?.relevantToId) {
     where.OR = [
@@ -232,33 +238,52 @@ export async function getQualifications(filters?: {
     }
   }
 
-  return prisma.qualificationRecord.findMany({
+  const rows = await prisma.qualificationRecord.findMany({
     where,
     select:  QUALIFICATION_SELECT,
     orderBy: { initiatedAt: 'desc' },
   })
+  return rows
 }
 
 export async function getQualificationById(id: string) {
-  return prisma.qualificationRecord.findUnique({
+  const qual = await prisma.qualificationRecord.findUnique({
     where:  { id },
     select: {
       ...QUALIFICATION_SELECT,
       requalificationOf: true,
       scannedDocuments: {
         select: {
-          id:          true,
-          fileUrl:     true,
-          fileName:    true,
-          fileType:    true,
-          description: true,
-          uploadedAt:  true,
-          uploadedBy:  { select: { id: true, name: true } },
+          id:            true,
+          fileUrl:       true,
+          fileName:      true,
+          fileType:      true,
+          description:   true,
+          uploadedAt:    true,
+          uploadedBy:    { select: { id: true, name: true } },
+          removedAt:     true,
+          removedReason: true,
+          removedBy:     { select: { id: true, name: true } },
         },
         orderBy: { uploadedAt: 'desc' },
       },
+      returns: {
+        select: {
+          id:              true,
+          stepOrder:       true,
+          returnedAt:      true,
+          justification:   true,
+          changesRequired: true,
+          resolvedAt:      true,
+          resubmitNote:    true,
+          returnedBy:      { select: { id: true, name: true } },
+          resolvedBy:      { select: { id: true, name: true } },
+        },
+        orderBy: { returnedAt: 'desc' },
+      },
     },
   })
+  return qual
 }
 
 export async function createQualification(
@@ -268,34 +293,45 @@ export async function createQualification(
 ) {
   const parsed = createQualificationSchema.safeParse(input)
   if (!parsed.success) throw new Error(parsed.error.message)
+  const data = parsed.data
+  const isReviewer = data.type === 'REVIEWER'
 
-  const [person, technique] = await Promise.all([
-    prisma.person.findUnique({
-      where:  { id: input.personId },
+  const person = await prisma.person.findUnique({
+    where:  { id: data.personId },
+    select: { id: true, name: true, isActive: true, department: { select: { code: true } } },
+  })
+  if (!person)          throw new Error('Person not found')
+  if (!person.isActive) throw new Error('Person is inactive')
+
+  let subjectName: string
+  if (isReviewer) {
+    // Analytical Data Review qualification is only for QA department people
+    if (person.department?.code !== 'QA') {
+      throw new Error('Reviewer qualification is only for QA department personnel')
+    }
+    subjectName = REVIEWER_SUBJECT.name
+  } else {
+    const technique = await prisma.technique.findUnique({
+      where:  { id: data.techniqueId! },
       select: { id: true, name: true, isActive: true },
-    }),
-    prisma.technique.findUnique({
-      where:  { id: input.techniqueId },
-      select: { id: true, name: true, isActive: true },
-    }),
-  ])
+    })
+    if (!technique)          throw new Error('Technique not found')
+    if (!technique.isActive) throw new Error('Technique is inactive')
+    subjectName = technique.name
+  }
 
-  if (!person)           throw new Error('Person not found')
-  if (!person.isActive)  throw new Error('Person is inactive')
-  if (!technique)        throw new Error('Technique not found')
-  if (!technique.isActive) throw new Error('Technique is inactive')
-
-  // Check for existing active qualification for same person+technique
+  // Only one active record per person + technique (analyst) or per person (reviewer)
   const existing = await prisma.qualificationRecord.findFirst({
     where: {
-      personId:    input.personId,
-      techniqueId: input.techniqueId,
-      status:      { in: ['INITIATED', 'IN_PROGRESS', 'APPROVED'] },
+      personId: data.personId,
+      type:     data.type,
+      ...(isReviewer ? {} : { techniqueId: data.techniqueId }),
+      status:   { in: ['INITIATED', 'IN_PROGRESS', 'RETURNED', 'APPROVED'] },
     },
   })
   if (existing) {
     throw new Error(
-      `An active qualification record already exists for ${person.name} on ${technique.name}`
+      `An active qualification record already exists for ${person.name} on ${subjectName}`
     )
   }
 
@@ -303,33 +339,29 @@ export async function createQualification(
   const qualification = await prisma.$transaction(async (tx) => {
     const qual = await tx.qualificationRecord.create({
       data: {
-        personId:      input.personId,
-        techniqueId:   input.techniqueId,
+        type:          data.type,
+        personId:      data.personId,
+        techniqueId:   isReviewer ? null : data.techniqueId!,
         status:        'IN_PROGRESS',
-        performedOn:   new Date(input.performedOn),
-        supervisorId:  input.supervisorId,
+        performedOn:   new Date(data.performedOn),
+        supervisorId:  data.supervisorId || null,
         initiatedById: actorId,
       },
     })
 
-    // Create 2-step signatory chain per SOP:
-    // Step 1 — QC department Trainer signs off (observed competency)
-    // Step 2 — QA department Trainer gives final approval
+    // Signatory chain per SOP:
+    //  ANALYST  - Step 1 QC department Trainer sign-off (observed competency),
+    //             Step 2 QA department Trainer final approval.
+    //  REVIEWER - one step: the selected QA department Trainer signs off.
     await tx.signatoryEntry.createMany({
-      data: [
-        {
-          qualificationId: qual.id,
-          stepOrder:       1,
-          requiredRole:    'QC_TRAINER',
-          status:          'PENDING',
-        },
-        {
-          qualificationId: qual.id,
-          stepOrder:       2,
-          requiredRole:    'QA_TRAINER',
-          status:          'PENDING',
-        },
-      ],
+      data: isReviewer
+        ? [
+            { qualificationId: qual.id, stepOrder: 1, requiredRole: 'QA_TRAINER', status: 'PENDING' },
+          ]
+        : [
+            { qualificationId: qual.id, stepOrder: 1, requiredRole: 'QC_TRAINER', status: 'PENDING' },
+            { qualificationId: qual.id, stepOrder: 2, requiredRole: 'QA_TRAINER', status: 'PENDING' },
+          ],
     })
 
     return qual
@@ -343,10 +375,10 @@ export async function createQualification(
     recordType:    'QualificationRecord',
     beforeValue:   null,
     afterValue:    {
+      type:          data.type,
       personName:    person.name,
-      techniqueName: technique.name,
-      performedOn:   input.performedOn,
-      supervisorId:  input.supervisorId,
+      techniqueName: subjectName,
+      performedOn:   data.performedOn,
     },
     justification,
   })
@@ -368,7 +400,17 @@ export async function getEligibleSignatories(departmentCode: 'QC' | 'QA') {
   })
 }
 
-// Assigns the step-1 (QC) approver. Step-2 (QA) is assigned inline when
+// People who may be qualified as a Reviewer - active QA department personnel
+export async function getReviewerCandidates() {
+  return prisma.person.findMany({
+    where:   { isActive: true, department: { code: 'QA' } },
+    select:  { id: true, name: true, employeeId: true, designation: true },
+    orderBy: { name: 'asc' },
+  })
+}
+
+// Assigns the step-1 approver (QC Trainer for an analyst qualification, the
+// QA Trainer reviewer for a reviewer qualification). Step-2 (QA) is assigned inline when
 // step 1 is signed — see signQualification's nextAssigneeId handling.
 export async function assignSignatory(
   qualificationId: string,
@@ -379,18 +421,22 @@ export async function assignSignatory(
     where:  { id: qualificationId },
     select: {
       id:         true,
+      type:       true,
       status:     true,
       person:     { select: { id: true, name: true } },
-      technique:  { select: { id: true, name: true } },
+      technique:  { select: { id: true, name: true, code: true } },
       signatories: { orderBy: { stepOrder: 'asc' } },
-      _count:      { select: { scannedDocuments: true } },
+      _count: { select: { scannedDocuments: { where: { removedAt: null } } } },
     },
   })
   if (!qual) throw new Error('Qualification record not found')
   if (qual.status === 'APPROVED') throw new Error('Already fully approved')
   if (qual.status === 'REVOKED')  throw new Error('This qualification has been revoked')
+  const isReviewer   = qual.type === 'REVIEWER'
+  const stepLabel    = isReviewer ? 'QA reviewer' : 'QC sign-off approver'
+  const subjectName  = qualificationSubject(qual).name
   if (qual._count.scannedDocuments === 0) {
-    throw new Error('Upload evidence documents before assigning the QC sign-off approver')
+    throw new Error(`Upload evidence documents before assigning the ${stepLabel}`)
   }
 
   const actor = await getAuthzProfile(actorId)
@@ -404,11 +450,16 @@ export async function assignSignatory(
     throw new Error('Step 1 has already been signed and its approver can no longer be changed')
   }
   if (step1.assignedToId) {
-    throw new Error('A QC sign-off approver has already been assigned and cannot be changed')
+    throw new Error(`A ${stepLabel} has already been assigned and cannot be changed`)
   }
 
+  if (assigneeId === qual.person.id) {
+    throw new Error('The person being qualified cannot sign off their own qualification')
+  }
   const assignee = await getAuthzProfile(assigneeId)
-  if (!canSignQcStep(assignee)) {
+  if (step1.requiredRole === 'QA_TRAINER') {
+    if (!canSignQaStep(assignee)) throw new Error('The reviewer must be a QA department Trainer')
+  } else if (!canSignQcStep(assignee)) {
     throw new Error('The assigned approver must be a QC department Trainer')
   }
 
@@ -429,7 +480,9 @@ export async function assignSignatory(
         channel:  'IN_APP',
         title:    'Qualification sign-off requested',
         link:     `/qualifications/${qualificationId}`,
-        message:  `You have been selected to give QC sign-off for ${qual.person.name}'s qualification on "${qual.technique.name}".`,
+        message:  isReviewer
+          ? `You have been selected as the QA reviewer for ${qual.person.name}'s Reviewer qualification (${subjectName}).`
+          : `You have been selected to give QC sign-off for ${qual.person.name}'s qualification on "${subjectName}".`,
       },
     })
   })
@@ -442,7 +495,7 @@ export async function assignSignatory(
     recordType:  'SignatoryEntry',
     beforeValue: { stepOrder: 1, assignedToId: step1.assignedToId },
     afterValue:  { stepOrder: 1, assignedToId: assigneeId, assignedToName: assignee.name },
-    justification: `Assigned ${assignee.name} as QC sign-off approver`,
+    justification: `Assigned ${assignee.name} as ${stepLabel}`,
   })
 
   return { assignedTo: { id: assignee.id, name: assignee.name } }
@@ -462,19 +515,21 @@ export async function signQualification(
     where:  { id: qualificationId },
     select: {
       id:     true,
+      type:   true,
       status: true,
       person: { select: { id: true, name: true } },
-      technique: { select: { id: true, name: true } },
+      technique: { select: { id: true, name: true, code: true } },
       signatories: {
         orderBy: { stepOrder: 'asc' },
       },
-      _count: { select: { scannedDocuments: true } },
+      _count: { select: { scannedDocuments: { where: { removedAt: null } } } },
     },
   })
 
   if (!qual) throw new Error('Qualification record not found')
   if (qual.status === 'APPROVED') throw new Error('Already fully approved')
   if (qual.status === 'REVOKED')  throw new Error('This qualification has been revoked')
+  if (qual.status === 'RETURNED') throw new Error('This record was returned for changes and must be resubmitted first')
 
   const actorForAuthz = await getAuthzProfile(actorId)
 
@@ -492,28 +547,32 @@ export async function signQualification(
     throw new Error('You are not the assigned approver for this step')
   }
 
-  // Department + role gating — step 1 is QC-department Trainer,
-  // step 2 is the final QA-department Trainer approval
-  if (nextStep.stepOrder === 1) {
-    if (!canSignQcStep(actorForAuthz)) {
-      throw new Error('Only a QC department Trainer can sign step 1')
-    }
-    if (qual._count.scannedDocuments === 0) {
-      throw new Error('Upload evidence documents before requesting QC sign-off')
-    }
-  } else {
-    if (!canSignQaStep(actorForAuthz)) {
-      throw new Error('Only a QA department Trainer can sign step 2')
-    }
+  // Department + role gating by the step's required role - analyst: step 1
+  // QC Trainer, step 2 QA Trainer; reviewer: its single step is a QA Trainer.
+  if (nextStep.stepOrder === 1 && qual._count.scannedDocuments === 0) {
+    throw new Error('Upload evidence documents before requesting sign-off')
   }
+  if (nextStep.requiredRole === 'QC_TRAINER') {
+    if (!canSignQcStep(actorForAuthz)) {
+      throw new Error('Only a QC department Trainer can sign this step')
+    }
+  } else if (!canSignQaStep(actorForAuthz)) {
+    throw new Error('Only a QA department Trainer can sign this step')
+  }
+  const subject = qualificationSubject(qual)
 
   // Check if this is the final step
   const isLastStep = nextStep.stepOrder === qual.signatories.length
   const willApprove = isLastStep
 
-  // Signing a non-final step requires nominating the approver for the next step
+  // Signing a non-final step requires nominating the approver for the next
+  // step — unless one is already assigned (a resubmitted record keeps the
+  // same approvers).
+  const followingStep = qual.signatories.find((s) => s.stepOrder === nextStep.stepOrder + 1)
   let nextApprover: Awaited<ReturnType<typeof getAuthzProfile>> | null = null
-  if (!willApprove) {
+  if (!willApprove && followingStep?.assignedToId) {
+    nextApprover = await getAuthzProfile(followingStep.assignedToId)
+  } else if (!willApprove) {
     if (!nextAssigneeId) {
       throw new Error('Select the approver for the next sign-off step')
     }
@@ -546,8 +605,8 @@ export async function signQualification(
         },
       })
 
-      // Generate certificate
-      const certNumber = await generateCertNumber(tx)
+      // Final certificate number: <ANALYST_NAME>_<TECHNIQUE_CODE>_<yyyyMMddHHmmss>
+      const certNumber = finalCertNumber(qual.person.name, subject.code, new Date())
 
       await tx.certificate.create({
         data: {
@@ -567,21 +626,26 @@ export async function signQualification(
           channel:  'IN_APP',
           title:    'Qualification approved',
           link:     `/qualifications/${qualificationId}`,
-          message:  `You are now qualified on "${qual.technique.name}". Certificate issued.`,
+          message:  qual.type === 'REVIEWER'
+            ? `You are now qualified as a Reviewer (${subject.name}). Certificate issued.`
+            : `You are now qualified on "${subject.name}". Certificate issued.`,
         },
       })
     } else if (nextApprover) {
-      // Nominate the step-2 approver chosen alongside this sign-off
-      const step2 = qual.signatories.find((s) => s.stepOrder === nextStep.stepOrder + 1)
+      // Nominate the step-2 approver chosen alongside this sign-off (or keep
+      // the one already assigned) and ask them to review
+      const step2 = followingStep
       if (step2) {
-        await tx.signatoryEntry.update({
-          where: { id: step2.id },
-          data:  {
-            assignedToId: nextApprover.id,
-            assignedById: actorId,
-            assignedAt:   new Date(),
-          },
-        })
+        if (!step2.assignedToId) {
+          await tx.signatoryEntry.update({
+            where: { id: step2.id },
+            data:  {
+              assignedToId: nextApprover.id,
+              assignedById: actorId,
+              assignedAt:   new Date(),
+            },
+          })
+        }
 
         await tx.notification.create({
           data: {
@@ -590,7 +654,7 @@ export async function signQualification(
             channel:  'IN_APP',
             title:    'Qualification sign-off requested',
             link:     `/qualifications/${qualificationId}`,
-            message:  `You have been selected to give final QA approval for ${qual.person.name}'s qualification on "${qual.technique.name}".`,
+            message:  `You have been selected to give final QA approval for ${qual.person.name}'s qualification on "${subject.name}".`,
           },
         })
       }
@@ -643,16 +707,44 @@ export async function isAssignedApproverForNextStep(
   )
 }
 
+// Shared guard for the two approver decisions other than "approve": only the
+// assigned approver of the current step of an In progress record, with
+// their password as electronic signature.
+async function loadForApproverDecision(qualificationId: string, actorId: string, password: string) {
+  const qual = await prisma.qualificationRecord.findUnique({
+    where:  { id: qualificationId },
+    select: {
+      id:            true,
+      type:          true,
+      status:        true,
+      personId:      true,
+      initiatedById: true,
+      person:        { select: { name: true } },
+      technique:     { select: { name: true, code: true } },
+      signatories:   { orderBy: { stepOrder: 'asc' } },
+    },
+  })
+  if (!qual) throw new Error('Qualification not found')
+  if (qual.status !== 'IN_PROGRESS') {
+    throw new Error('Only an In progress qualification can be returned or rejected')
+  }
+  const step = qual.signatories.find((s) => s.status === 'PENDING')
+  if (!step) throw new Error('No pending sign-off step')
+  if (step.assignedToId !== actorId) {
+    throw new Error('Only the assigned approver of the current step can do this')
+  }
+  if (!(await verifyUserPassword(actorId, password))) throw new Error('Incorrect password')
+  return { qual, step, subjectName: qualificationSubject(qual).name }
+}
+
+// Final rejection — the person is Not Yet Competent and the record closes.
 export async function rejectQualification(
   qualificationId: string,
   justification:   string,
+  password:        string,
   actorId:         string
 ) {
-  const qual = await prisma.qualificationRecord.findUnique({
-    where:  { id: qualificationId },
-    select: { id: true, status: true, personId: true, technique: { select: { name: true } } },
-  })
-  if (!qual) throw new Error('Qualification not found')
+  const { qual, step, subjectName } = await loadForApproverDecision(qualificationId, actorId, password)
 
   await prisma.$transaction(async (tx) => {
     await tx.qualificationRecord.update({
@@ -660,21 +752,84 @@ export async function rejectQualification(
       data:  { status: 'REVOKED', outcome: 'NOT_YET_COMPETENT' },
     })
 
-    // Update all pending signatory steps to REJECTED
+    // The rejecting step records the decision; later steps are closed
+    await tx.signatoryEntry.update({
+      where: { id: step.id },
+      data:  { status: 'REJECTED', signedById: actorId, signedAt: new Date(), justification },
+    })
     await tx.signatoryEntry.updateMany({
       where:  { qualificationId, status: 'PENDING' },
       data:   { status: 'REJECTED' },
     })
 
-    // Notify the analyst
+    // Notify the person being qualified and the creator of the record
+    const recipients = Array.from(new Set([qual.personId, qual.initiatedById]))
+    await tx.notification.createMany({
+      data: recipients.map((personId) => ({
+        personId,
+        type:    'FAILED' as const,
+        channel: 'IN_APP' as const,
+        title:   'Qualification rejected — not competent',
+        link:    `/qualifications/${qualificationId}`,
+        message: personId === qual.personId
+          ? `Your qualification for "${subjectName}" was not approved. Please speak with your Trainer.`
+          : `${qual.person.name}'s qualification for "${subjectName}" was rejected at step ${step.stepOrder}. Reason: ${justification}`,
+      })),
+    })
+  })
+
+  await logAuditEvent({
+    userId:        actorId,
+    action:        'REJECT',
+    module:        'QUALIFICATION',
+    recordId:      qualificationId,
+    recordType:    'QualificationRecord',
+    beforeValue:   { status: qual.status, stepOrder: step.stepOrder },
+    afterValue:    { status: 'REVOKED', outcome: 'NOT_YET_COMPETENT', stepOrder: step.stepOrder },
+    justification,
+  })
+}
+
+// Return for changes — the record goes back to its creator, who updates the
+// evidence and resubmits; approval then restarts from step 1.
+export async function returnQualification(
+  qualificationId: string,
+  justification:   string,
+  changesRequired: string,
+  password:        string,
+  actorId:         string
+) {
+  if (justification.trim().length < 10) throw new Error('Justification must be at least 10 characters')
+  if (changesRequired.trim().length < 10) throw new Error('Describe the changes required (at least 10 characters)')
+  const { qual, step, subjectName } = await loadForApproverDecision(qualificationId, actorId, password)
+  const actor = await getAuthzProfile(actorId)
+
+  await prisma.$transaction(async (tx) => {
+    await tx.qualificationRecord.update({
+      where: { id: qualificationId },
+      data:  { status: 'RETURNED' },
+    })
+    await tx.signatoryEntry.update({
+      where: { id: step.id },
+      data:  { status: 'REJECTED' },
+    })
+    await tx.qualificationReturn.create({
+      data: {
+        qualificationId,
+        stepOrder:       step.stepOrder,
+        returnedById:    actorId,
+        justification:   justification.trim(),
+        changesRequired: changesRequired.trim(),
+      },
+    })
     await tx.notification.create({
       data: {
-        personId: qual.personId,
+        personId: qual.initiatedById,
         type:     'FAILED',
         channel:  'IN_APP',
-        title:    'Qualification not approved',
+        title:    'Qualification returned for changes',
         link:     `/qualifications/${qualificationId}`,
-        message:  `Your qualification for "${qual.technique.name}" was not approved. Please speak with your Trainer.`,
+        message:  `${actor.name} returned ${qual.person.name}'s qualification for "${subjectName}" at step ${step.stepOrder}. Changes required: ${changesRequired.trim()}`,
       },
     })
   })
@@ -685,9 +840,130 @@ export async function rejectQualification(
     module:        'QUALIFICATION',
     recordId:      qualificationId,
     recordType:    'QualificationRecord',
-    beforeValue:   { status: qual.status },
-    afterValue:    { status: 'REVOKED', outcome: 'NOT_YET_COMPETENT' },
+    beforeValue:   { status: qual.status, stepOrder: step.stepOrder },
+    afterValue:    { status: 'RETURNED', stepOrder: step.stepOrder, changesRequired: changesRequired.trim() },
     justification,
+  })
+}
+
+// Resubmit a returned record — every sign-off step is reset to Pending (the
+// same approvers stay assigned) and approval restarts from step 1.
+export async function resubmitQualification(
+  qualificationId: string,
+  note:            string,
+  actorId:         string
+) {
+  const actor = await getAuthzProfile(actorId)
+  if (!canManageQualifications(actor)) {
+    throw new Error('Only the QA department Trainer/Trainee can resubmit a qualification')
+  }
+  const qual = await prisma.qualificationRecord.findUnique({
+    where:  { id: qualificationId },
+    select: {
+      id:          true,
+      type:        true,
+      status:      true,
+      person:      { select: { name: true } },
+      technique:   { select: { name: true, code: true } },
+      signatories: { orderBy: { stepOrder: 'asc' } },
+      returns:     { where: { resolvedAt: null }, orderBy: { returnedAt: 'desc' }, take: 1 },
+      _count:      { select: { scannedDocuments: { where: { removedAt: null } } } },
+    },
+  })
+  if (!qual) throw new Error('Qualification record not found')
+  if (qual.status !== 'RETURNED') throw new Error('Only a record returned for changes can be resubmitted')
+  if (qual._count.scannedDocuments === 0) {
+    throw new Error('Add at least one evidence document before resubmitting')
+  }
+  const step1 = qual.signatories.find((s) => s.stepOrder === 1)
+  const subjectName = qualificationSubject(qual).name
+
+  await prisma.$transaction(async (tx) => {
+    await tx.signatoryEntry.updateMany({
+      where: { qualificationId },
+      data:  { status: 'PENDING', signedById: null, signedAt: null, justification: null },
+    })
+    await tx.qualificationRecord.update({
+      where: { id: qualificationId },
+      data:  { status: 'IN_PROGRESS' },
+    })
+    if (qual.returns[0]) {
+      await tx.qualificationReturn.update({
+        where: { id: qual.returns[0].id },
+        data:  { resolvedAt: new Date(), resolvedById: actorId, resubmitNote: note.trim() },
+      })
+    }
+    if (step1?.assignedToId) {
+      await tx.notification.create({
+        data: {
+          personId: step1.assignedToId,
+          type:     'ASSIGNMENT',
+          channel:  'IN_APP',
+          title:    'Qualification resubmitted for sign-off',
+          link:     `/qualifications/${qualificationId}`,
+          message:  `${qual.person.name}'s qualification for "${subjectName}" was updated and resubmitted. Please review it again.`,
+        },
+      })
+    }
+  })
+
+  await logAuditEvent({
+    userId:        actorId,
+    action:        'UPDATE',
+    module:        'QUALIFICATION',
+    recordId:      qualificationId,
+    recordType:    'QualificationRecord',
+    beforeValue:   { status: 'RETURNED' },
+    afterValue:    { status: 'IN_PROGRESS', approvalRestartedFromStep: 1 },
+    justification: note.trim(),
+  })
+}
+
+// Evidence can be edited (removed/added) while the record is returned for
+// changes, or while it is in progress and nobody has signed yet.
+export async function canEditEvidence(qualificationId: string): Promise<boolean> {
+  const qual = await prisma.qualificationRecord.findUnique({
+    where:  { id: qualificationId },
+    select: { status: true, signatories: { select: { status: true } } },
+  })
+  if (!qual) return false
+  if (qual.status === 'RETURNED') return true
+  return qual.status === 'IN_PROGRESS' && qual.signatories.every((s) => s.status === 'PENDING')
+}
+
+// Remove an evidence document — soft removal, it stays in the history.
+export async function removeScannedDocument(
+  qualificationId: string,
+  docId:           string,
+  reason:          string,
+  actorId:         string
+) {
+  if (reason.trim().length < 10) throw new Error('Reason must be at least 10 characters')
+  const actor = await getAuthzProfile(actorId)
+  if (!canManageQualifications(actor)) {
+    throw new Error('Only the QA department Trainer/Trainee can remove evidence documents')
+  }
+  if (!(await canEditEvidence(qualificationId))) {
+    throw new Error('Evidence can only be changed while the record is returned for changes or not yet signed')
+  }
+  const doc = await prisma.scannedDocument.findUnique({ where: { id: docId } })
+  if (!doc || doc.qualificationId !== qualificationId) throw new Error('Document not found')
+  if (doc.removedAt) throw new Error('This document has already been removed')
+
+  await prisma.scannedDocument.update({
+    where: { id: docId },
+    data:  { removedAt: new Date(), removedById: actorId, removedReason: reason.trim() },
+  })
+
+  await logAuditEvent({
+    userId:        actorId,
+    action:        'DELETE',
+    module:        'QUALIFICATION',
+    recordId:      qualificationId,
+    recordType:    'ScannedDocument',
+    beforeValue:   { fileName: doc.fileName, description: doc.description, active: true },
+    afterValue:    { fileName: doc.fileName, active: false },
+    justification: reason.trim(),
   })
 }
 
@@ -707,8 +983,8 @@ export async function uploadScannedDocument(
     select: { id: true, status: true },
   })
   if (!qual) throw new Error('Qualification record not found')
-  if (qual.status === 'APPROVED') {
-    throw new Error('Cannot upload documents to an approved qualification')
+  if (!(await canEditEvidence(qualificationId))) {
+    throw new Error('Evidence can only be added while the record is returned for changes or not yet signed')
   }
 
   // Validate file type
@@ -811,7 +1087,9 @@ export async function getCompetencyMatrix(filters?: {
       name:        true,
       employeeId:  true,
       department:  { select: { name: true } },
+      // Analyst (technique) qualifications only - reviewer records have no technique
       qualificationRecords: {
+        where:  { type: 'ANALYST', techniqueId: { not: null } },
         select: {
           id:          true,
           status:      true,
@@ -828,7 +1106,16 @@ export async function getCompetencyMatrix(filters?: {
     orderBy: { name: 'asc' },
   })
 
-  return { persons, techniques }
+  // techniqueId is non-null here (filtered above) — narrow the type for callers
+  return {
+    persons: persons.map((p) => ({
+      ...p,
+      qualificationRecords: p.qualificationRecords.flatMap((r) =>
+        r.techniqueId ? [{ ...r, techniqueId: r.techniqueId }] : []
+      ),
+    })),
+    techniques,
+  }
 }
 
 // ── Get persons and techniques for form dropdowns ─────────────────
@@ -853,29 +1140,4 @@ export async function getPersonsAndTechniques() {
   ])
 
   return { persons, techniques, departments }
-}
-
-// ── Helper — generate unique certificate number ───────────────────
-
-async function generateCertNumber(
-  tx: Omit<typeof prisma, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>
-): Promise<string> {
-  // Serialise certificate numbering: two final approvals at the same moment
-  // wait for each other here (lock released when the transaction ends), so
-  // they can never receive the same number.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(724001)`
-
-  // Next number = highest number already issued this year + 1. Based on the
-  // number itself (not an issued-date range), so certificates issued on
-  // 31 December are counted correctly.
-  const year   = new Date().getFullYear()
-  const prefix = `CERT-${year}-`
-  const last   = await tx.certificate.findFirst({
-    where:   { certNumber: { startsWith: prefix } },
-    orderBy: { certNumber: 'desc' },
-    select:  { certNumber: true },
-  })
-  const lastSeq = last ? parseInt(last.certNumber.slice(prefix.length), 10) || 0 : 0
-  const seq     = String(lastSeq + 1).padStart(5, '0')
-  return `${prefix}${seq}`
 }

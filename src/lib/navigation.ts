@@ -60,8 +60,8 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['TRAINER', 'GUEST_TRAINER'],
   },
   {
-    label: 'Topic Group',
-    href:  '/topic-group',
+    label: 'Default Topics',
+    href:  '/default-topics',
     icon:  'layers',
     roles: ['TRAINER', 'GUEST_TRAINER'],
   },

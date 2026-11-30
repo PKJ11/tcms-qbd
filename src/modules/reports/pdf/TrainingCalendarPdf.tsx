@@ -56,7 +56,7 @@ export function TrainingCalendarPdf({
         <Letterhead
           title="TRAINING CALENDAR"
           formatNo={FORMAT_NO}
-          department="All Departments"
+          department={data.department.name}
           preparedByName={preparedByName}
           preparedDate={preparedDate}
           showControlledMeta={false}
@@ -65,7 +65,9 @@ export function TrainingCalendarPdf({
         <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 12, textAlign: 'center', marginTop: 8, marginBottom: 6 }}>
           TRAINING CALENDAR
         </Text>
-        <Text style={[s.label, { marginBottom: 6 }]}>Year: {data.year}</Text>
+        <Text style={[s.label, { marginBottom: 6 }]}>
+          Department: {data.department.name}   ·   Unit: {data.unit.name}   ·   Year: {data.year}
+        </Text>
 
         <View style={{ borderTopWidth: 1, borderTopColor: BORDER, borderLeftWidth: 1, borderLeftColor: BORDER }}>
           {/* Header row */}
