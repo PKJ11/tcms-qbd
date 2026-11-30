@@ -22,7 +22,7 @@ export default async function NewQualificationPage({
   const isReviewer = kind === 'REVIEWER'
   const meta       = KIND_META[kind]
 
-  // Reviewer: only QA department personnel can be qualified, and there is no technique
+  // Reviewer: any active person can be qualified, and there is no technique
   const { persons, techniques } = isReviewer
     ? { persons: await getReviewerCandidates(), techniques: [] }
     : await getPersonsAndTechniques()
@@ -51,7 +51,7 @@ export default async function NewQualificationPage({
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             {isReviewer
-              ? 'Record that a QA department person is being qualified to review analytical data.'
+              ? 'Record that a person is being qualified to review analytical data.'
               : 'Record that an analyst has performed a technique and is being assessed for competency.'}
           </p>
         </div>

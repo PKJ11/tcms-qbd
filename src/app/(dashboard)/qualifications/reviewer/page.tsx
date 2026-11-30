@@ -2,15 +2,15 @@ import { getSession }          from '@/lib/auth'
 import { redirect }            from 'next/navigation'
 import { QualificationsList }  from '@/components/qualifications/QualificationsList'
 import {
-  PERMISSIONS, hasAnyRole, canManageQualifications, canViewReviewerQualifications,
+  PERMISSIONS, hasAnyRole, canManageQualifications,
 } from '@/lib/permissions'
 
-// Reviewer qualification — Analytical Data Review, QA department only
-// (evidence → one QA Trainer review sign-off). Visible to the Viewer and QA.
+// Reviewer qualification — Analytical Data Review, any department
+// (evidence → one QA Trainer review sign-off). Same access rules as analyst
+// qualifications: everyone sees the records that concern them, org-wide roles see all.
 export default async function ReviewerQualificationsPage() {
   const session = await getSession()
   if (!session) redirect('/login')
-  if (!canViewReviewerQualifications(session.user)) redirect('/unauthorised')
 
   const canManage = canManageQualifications(session.user)
   const isOrgWide = hasAnyRole(session.user, PERMISSIONS.VIEW_QUALIFICATIONS)
@@ -33,13 +33,13 @@ export default async function ReviewerQualificationsPage() {
         <div className="flex items-start justify-between mb-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: '#3730a3' }}>
-              Scientist Qualifications · Restricted to QA &amp; Viewer
+              Scientist Qualifications
             </p>
             <h1 className="text-2xl font-bold text-gray-900">
               Reviewer Qualifications
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              Analytical Data Review qualification for QA department personnel — evidence upload
+              Analytical Data Review qualification — evidence upload
               and a single QA Trainer review sign-off.
             </p>
           </div>

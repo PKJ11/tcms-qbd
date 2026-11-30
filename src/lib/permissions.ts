@@ -56,10 +56,6 @@ export function canSignQaStep(user: QualificationUser): boolean {
 
 // Reviewer (Analytical Data Review) qualifications — their records, list,
 // card and report — are visible only to the Viewer and QA department people.
-export function canViewReviewerQualifications(user: QualificationUser): boolean {
-  return hasRole(user, 'VIEWER') || user.departmentCode === 'QA'
-}
-
 // Archived report data (records of deactivated users) — QA department
 // Trainer/Trainee and the Viewer only.
 export function canViewArchive(user: QualificationUser): boolean {

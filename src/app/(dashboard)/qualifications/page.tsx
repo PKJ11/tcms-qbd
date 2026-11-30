@@ -2,17 +2,15 @@ import { getSession }   from '@/lib/auth'
 import { redirect }     from 'next/navigation'
 import { prisma }       from '@/lib/prisma'
 import {
-  PERMISSIONS, hasAnyRole, canViewReviewerQualifications,
+  PERMISSIONS, hasAnyRole,
 } from '@/lib/permissions'
 import type { QualificationKind } from '@/modules/qualification/kinds'
 
 // Qualification landing — choose Analyst or Reviewer qualification.
-// Reviewer qualifications are visible only to the Viewer and QA department;
-// everyone else goes straight to the analyst qualifications.
+// Both cards are shown to every user, whatever their department.
 export default async function QualificationsLandingPage() {
   const session = await getSession()
   if (!session) redirect('/login')
-  if (!canViewReviewerQualifications(session.user)) redirect('/qualifications/analyst')
 
   const isOrgWide = hasAnyRole(session.user, PERMISSIONS.VIEW_QUALIFICATIONS)
 
@@ -42,22 +40,22 @@ export default async function QualificationsLandingPage() {
     awaitingMine.find((c) => c.type === type)?._count._all ?? 0
 
   return (
-    <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>
-      <div className="max-w-6xl mx-auto">
+    <div className="p-6" style={{ background: '#f4f6f8' }}>
+      <div className="max-w-5xl mx-auto">
 
-        <div className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] mb-2" style={{ color: '#2d6a4f' }}>
+        <div className="mb-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] mb-1" style={{ color: '#2d6a4f' }}>
             Scientist Qualifications
           </p>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
             Choose a qualification type
           </h1>
-          <p className="text-sm text-gray-500 mt-2 max-w-2xl">
+          <p className="text-sm text-gray-500 mt-1">
             Each type has its own workflow, sign-off chain, certificate and report.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <QualificationTypeCard
             href="/qualifications/analyst"
             eyebrow="Technique competency"
@@ -85,15 +83,14 @@ export default async function QualificationsLandingPage() {
             href="/qualifications/reviewer"
             eyebrow="Analytical Data Review"
             title="Reviewer Qualification"
-            tagline="Qualify QA personnel to review analytical data."
+            tagline="Qualify a person to review analytical data."
             gradient="linear-gradient(135deg, #14123a 0%, #27236f 45%, #3730a3 75%, #6366f1 100%)"
             accent="#3730a3"
             accentSoft="#eef2ff"
             icon={<ReviewIcon />}
-            restricted
             steps={['Evidence upload', 'QA Trainer review sign-off']}
             facts={[
-              { label: 'Qualifies',      value: 'QA department personnel' },
+              { label: 'Qualifies',      value: 'Personnel of any department' },
               { label: 'Prepared by',    value: 'QA Trainer / Trainee' },
               { label: 'Signed off by',  value: 'One selected QA Trainer' },
             ]}
@@ -114,7 +111,7 @@ export default async function QualificationsLandingPage() {
 
 function QualificationTypeCard({
   href, eyebrow, title, tagline, gradient, accent, accentSoft, icon,
-  restricted = false, steps, facts, stats, awaiting, cta,
+  steps, facts, stats, awaiting, cta,
 }: {
   href:        string
   eyebrow:     string
@@ -124,7 +121,6 @@ function QualificationTypeCard({
   accent:      string
   accentSoft:  string
   icon:        React.ReactNode
-  restricted?: boolean
   steps:       string[]
   facts:       { label: string; value: string }[]
   stats:       { label: string; value: number }[] | null
@@ -134,102 +130,76 @@ function QualificationTypeCard({
   return (
     <a
       href={href}
-      className="group relative flex flex-col bg-white rounded-3xl border overflow-hidden transition-all duration-300 hover:-translate-y-1 focus:outline-none focus-visible:ring-2"
+      className="group relative flex flex-col bg-white rounded-2xl border overflow-hidden transition-all duration-300 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2"
       style={{
         borderColor: '#e5e7eb',
         boxShadow:   '0 1px 2px rgba(16,24,40,0.04), 0 8px 24px -12px rgba(16,24,40,0.10)',
       }}
     >
       {/* Hero band */}
-      <div className="relative px-7 pt-7 pb-8 overflow-hidden" style={{ background: gradient }}>
-        {/* Decorative rings */}
+      <div className="relative px-5 py-4 overflow-hidden" style={{ background: gradient }}>
         <svg
           aria-hidden="true"
-          className="absolute -right-16 -top-16 opacity-[0.16] transition-transform duration-500 group-hover:scale-110"
-          width="260" height="260" viewBox="0 0 260 260" fill="none"
+          className="absolute -right-12 -top-12 opacity-[0.16] transition-transform duration-500 group-hover:scale-110"
+          width="180" height="180" viewBox="0 0 260 260" fill="none"
         >
           <circle cx="130" cy="130" r="128" stroke="white" strokeWidth="1.5" />
           <circle cx="130" cy="130" r="96"  stroke="white" strokeWidth="1.5" />
           <circle cx="130" cy="130" r="64"  stroke="white" strokeWidth="1.5" />
         </svg>
 
-        <div className="relative flex items-start justify-between gap-4">
+        <div className="relative flex items-center gap-3">
           <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center text-white"
-            style={{
-              background: 'rgba(255,255,255,0.14)',
-              border:     '1px solid rgba(255,255,255,0.25)',
-              boxShadow:  'inset 0 1px 0 rgba(255,255,255,0.2)',
-            }}
+            className="w-10 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-white"
+            style={{ background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.25)' }}
           >
             {icon}
           </div>
-
-          <div className="flex flex-col items-end gap-2">
-            {restricted && (
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold text-white"
-                style={{ background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.25)' }}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <rect x="4" y="11" width="16" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 018 0v4" />
-                </svg>
-                QA &amp; Viewer only
-              </span>
-            )}
-            {awaiting > 0 && (
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
-                style={{ background: '#fff', color: accent }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#f59e0b' }} />
-                {awaiting} awaiting your sign-off
-              </span>
-            )}
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">{eyebrow}</p>
+            <h2 className="text-lg font-bold text-white tracking-tight leading-tight">{title}</h2>
           </div>
+          {awaiting > 0 && (
+            <span
+              className="flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+              style={{ background: '#fff', color: accent }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#f59e0b' }} />
+              {awaiting} awaiting your sign-off
+            </span>
+          )}
         </div>
-
-        <p className="relative mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">
-          {eyebrow}
-        </p>
-        <h2 className="relative mt-1 text-2xl font-bold text-white tracking-tight">{title}</h2>
-        <p className="relative mt-1.5 text-sm text-white/80">{tagline}</p>
+        <p className="relative mt-2 text-xs text-white/80">{tagline}</p>
       </div>
 
       {/* Body */}
-      <div className="flex-1 flex flex-col px-7 py-6">
+      <div className="flex-1 flex flex-col px-5 py-4">
         {/* Workflow pipeline */}
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-3">Workflow</p>
-        <ol className="flex items-center gap-2 flex-wrap mb-6">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Workflow</p>
+        <ol className="flex items-center gap-1.5 flex-wrap mb-4">
           {steps.map((step, i) => (
-            <li key={step} className="flex items-center gap-2">
+            <li key={step} className="flex items-center gap-1.5">
               <span
-                className="inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full text-xs font-medium"
+                className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-medium"
                 style={{ background: accentSoft, color: accent }}
               >
                 <span
-                  className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
+                  className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white"
                   style={{ background: accent }}
                 >
                   {i + 1}
                 </span>
                 {step}
               </span>
-              {i < steps.length - 1 && (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5">
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              )}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
             </li>
           ))}
-          <li className="flex items-center gap-2">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5">
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium"
+          <li>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
               style={{ background: '#fffbeb', color: '#92400e' }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <circle cx="12" cy="8" r="6" /><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11" />
               </svg>
               Certificate
@@ -238,10 +208,10 @@ function QualificationTypeCard({
         </ol>
 
         {/* Facts */}
-        <dl className="grid grid-cols-1 gap-2.5 mb-6">
+        <dl className="grid grid-cols-1 gap-1.5 mb-4">
           {facts.map((f) => (
-            <div key={f.label} className="flex items-baseline gap-3 text-sm">
-              <dt className="w-28 flex-shrink-0 text-gray-400">{f.label}</dt>
+            <div key={f.label} className="flex items-baseline gap-3 text-[13px]">
+              <dt className="w-24 flex-shrink-0 text-gray-400">{f.label}</dt>
               <dd className="text-gray-800 font-medium">{f.value}</dd>
             </div>
           ))}
@@ -249,11 +219,11 @@ function QualificationTypeCard({
 
         {/* Stats */}
         {stats && (
-          <div className="grid grid-cols-2 gap-3 mb-6">
+          <div className="grid grid-cols-2 gap-2 mb-4">
             {stats.map((st) => (
-              <div key={st.label} className="rounded-2xl border px-4 py-3" style={{ borderColor: '#f0f1f3', background: '#fafbfc' }}>
-                <div className="text-2xl font-bold text-gray-900 tabular-nums">{st.value}</div>
-                <div className="text-xs text-gray-500 mt-0.5">{st.label}</div>
+              <div key={st.label} className="flex items-baseline gap-2 rounded-xl border px-3 py-2" style={{ borderColor: '#f0f1f3', background: '#fafbfc' }}>
+                <span className="text-lg font-bold text-gray-900 tabular-nums">{st.value}</span>
+                <span className="text-xs text-gray-500">{st.label}</span>
               </div>
             ))}
           </div>
@@ -261,15 +231,15 @@ function QualificationTypeCard({
 
         {/* CTA */}
         <div
-          className="mt-auto flex items-center justify-between pt-5 border-t text-sm font-semibold"
+          className="mt-auto flex items-center justify-between pt-3 border-t text-sm font-semibold"
           style={{ borderColor: '#f0f1f3', color: accent }}
         >
           {cta}
           <span
-            className="w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform duration-300 group-hover:translate-x-1"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-white transition-transform duration-300 group-hover:translate-x-1"
             style={{ background: accent }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
           </span>
@@ -281,7 +251,7 @@ function QualificationTypeCard({
 
 function FlaskIcon() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 3h6" />
       <path d="M10 3v6.5L4.6 18.2A2 2 0 006.3 21h11.4a2 2 0 001.7-2.8L14 9.5V3" />
       <path d="M7.5 15h9" />
@@ -291,7 +261,7 @@ function FlaskIcon() {
 
 function ReviewIcon() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h4" />
       <path d="M14 3v5h5" />
       <path d="M19 8v2" />

@@ -1,7 +1,7 @@
 import { getSession }      from '@/lib/auth'
 import { redirect }        from 'next/navigation'
 import { ReportsHub }      from '@/components/reports/ReportsHub'
-import { PERMISSIONS, hasAnyRole, canViewReviewerQualifications, canViewArchive } from '@/lib/permissions'
+import { PERMISSIONS, hasAnyRole, canViewArchive } from '@/lib/permissions'
 import { getTeamIds, REPORT_OVERSIGHT_ROLES } from '@/lib/subordinates'
 import { prisma } from '@/lib/prisma'
 
@@ -38,7 +38,6 @@ export default async function ReportsPage({
           userName={session.user.name}
           canViewAll={canViewAll}
           teamIds={teamIds}
-          canViewReviewer={canViewReviewerQualifications(session.user)}
           canViewArchive={canViewArchive(session.user)}
           userDepartmentId={me?.departmentId ?? ''}
           userUnitId={me?.unitId ?? ''}

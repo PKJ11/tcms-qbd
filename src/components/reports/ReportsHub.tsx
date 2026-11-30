@@ -17,7 +17,6 @@ interface Props {
   userName:         string
   canViewAll:       boolean   // Training Head and above — org-wide "All data"
   teamIds:          string[]  // "My team" — direct reports + their reports, to the end
-  canViewReviewer:  boolean   // Reviewer qualification report — Viewer and QA department
   canViewArchive:   boolean   // Archived data (deactivated users) — QA Trainer/Trainee and Viewer
   userDepartmentId: string    // Training Calendar opens on the viewer's own department/unit
   userUnitId:       string
@@ -81,7 +80,7 @@ const CARDS: { key: ReportTab; label: string; description: string; icon: React.R
   },
   {
     key: 'reviewer-qualification', label: 'Reviewer Qualification Status',
-    description: 'Analytical Data Review qualifications of QA personnel. QA & Viewer only.',
+    description: 'Analytical Data Review qualifications (reviewers of analytical data).',
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3730a3" strokeWidth="2">
         <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h4"/><path d="M14 3v5h5"/>
@@ -142,7 +141,7 @@ const PERSON_REPORTS: ReportTab[] = [
 ]
 
 export function ReportsHub({
-  roles, userId, userName, canViewAll, teamIds, canViewReviewer, canViewArchive, userDepartmentId, userUnitId,
+  roles, userId, userName, canViewAll, teamIds, canViewArchive, userDepartmentId, userUnitId,
   initialReport, initialCalendar,
 }: Props) {
   const [openReport, setOpenReport] = useState<ReportTab | null>(
@@ -151,7 +150,7 @@ export function ReportsHub({
   const [orgFilter, setOrgFilter]   = useState<OrgFilterValue>(EMPTY_ORG_FILTER)
   const [archived,  setArchived]    = useState(false)
 
-  const cards = CARDS.filter((c) => c.key !== 'reviewer-qualification' || canViewReviewer)
+  const cards = CARDS
   const showArchiveSwitch = canViewArchive && openReport !== null && PERSON_REPORTS.includes(openReport)
   const isArchived = showArchiveSwitch && archived
 
@@ -296,7 +295,7 @@ export function ReportsHub({
           {openReport === 'qualification' && (
             <QualificationStatusReport scope={scope} orgFilter={orgFilter} kind="ANALYST" archived={isArchived} />
           )}
-          {openReport === 'reviewer-qualification' && canViewReviewer && (
+          {openReport === 'reviewer-qualification' && (
             <QualificationStatusReport scope={scope} orgFilter={orgFilter} kind="REVIEWER" archived={isArchived} />
           )}
           {openReport === 'training-attendance' && (

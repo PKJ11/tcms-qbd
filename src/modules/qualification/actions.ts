@@ -305,10 +305,6 @@ export async function createQualification(
 
   let subjectName: string
   if (isReviewer) {
-    // Analytical Data Review qualification is only for QA department people
-    if (person.department?.code !== 'QA') {
-      throw new Error('Reviewer qualification is only for QA department personnel')
-    }
     subjectName = REVIEWER_SUBJECT.name
   } else {
     const technique = await prisma.technique.findUnique({
@@ -400,10 +396,10 @@ export async function getEligibleSignatories(departmentCode: 'QC' | 'QA') {
   })
 }
 
-// People who may be qualified as a Reviewer - active QA department personnel
+// People who may be qualified as a Reviewer - all active personnel (any department)
 export async function getReviewerCandidates() {
   return prisma.person.findMany({
-    where:   { isActive: true, department: { code: 'QA' } },
+    where:   { isActive: true },
     select:  { id: true, name: true, employeeId: true, designation: true },
     orderBy: { name: 'asc' },
   })
