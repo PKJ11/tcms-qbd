@@ -106,13 +106,11 @@ export const authOptions: NextAuthOptions = {
           )
         }
 
-        // Successful login — clear any prior failed-attempt count
-        if (person.failedLoginAttempts > 0) {
-          await prisma.person.update({
-            where: { id: person.id },
-            data:  { failedLoginAttempts: 0 },
-          })
-        }
+        // Successful login — record the login time and clear any prior failed-attempt count
+        await prisma.person.update({
+          where: { id: person.id },
+          data:  { failedLoginAttempts: 0, lastLoginAt: new Date() },
+        })
 
         // Password expiry — force a change after the configured number of
         // days, regardless of the mustChangePassword flag set at creation/
