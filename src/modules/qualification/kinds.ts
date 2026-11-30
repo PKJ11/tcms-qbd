@@ -2,7 +2,7 @@
 //
 // ANALYST  — technique competency of an analyst: evidence → QC Trainer
 //            sign-off → QA Trainer final approval.
-// REVIEWER — Analytical Data Review qualification of a QA department person:
+// REVIEWER — Analytical Data Review qualification of a person of any department:
 //            evidence → one QA Trainer sign-off. Carries no technique.
 
 export type QualificationKind = 'ANALYST' | 'REVIEWER'

@@ -5,7 +5,7 @@ import { getSession }                  from '@/lib/auth'
 import {
   getQualificationStatusBoard,
 } from '@/modules/reports'
-import { PERMISSIONS, hasAnyRole, canViewReviewerQualifications } from '@/lib/permissions'
+import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { parseKind } from '@/modules/qualification/kinds'
 import { readArchivedParam } from '@/lib/archive'
 import { resolveScopeFilter }      from '@/lib/subordinates'
@@ -27,13 +27,6 @@ export async function GET(req: NextRequest) {
   const kind             = parseKind(searchParams.get('type'))
   const isReviewer       = kind === 'REVIEWER'
 
-  // Reviewer qualification report — Viewer and QA department only
-  if (isReviewer && !canViewReviewerQualifications(session.user)) {
-    return NextResponse.json(
-      { message: 'Only the Viewer and QA department can see reviewer qualifications.' },
-      { status: 403 }
-    )
-  }
   const { archived, denied } = readArchivedParam(session.user, searchParams)
   if (denied) return denied
 

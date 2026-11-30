@@ -112,7 +112,7 @@ export function CreateQualificationForm({ persons, techniques, kind = 'ANALYST' 
           {/* Analyst */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
-              {isReviewer ? 'QA person to qualify' : 'Analyst'} <span className="text-red-500">*</span>
+              {isReviewer ? 'Person to qualify' : 'Analyst'} <span className="text-red-500">*</span>
             </label>
             <select
               value={form.personId}
@@ -122,7 +122,7 @@ export function CreateQualificationForm({ persons, techniques, kind = 'ANALYST' 
               onFocus={focusOn}
               onBlur={focusOff}
             >
-              <option value="">{isReviewer ? 'Select a QA department person' : 'Select analyst'}</option>
+              <option value="">{isReviewer ? 'Select a person' : 'Select analyst'}</option>
               {persons.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} — {p.employeeId} · {p.designation}
@@ -144,7 +144,7 @@ export function CreateQualificationForm({ persons, techniques, kind = 'ANALYST' 
                 <span className="ml-auto text-xs" style={{ color: '#6366f1' }}>No technique needed</span>
               </div>
               {persons.length === 0 && (
-                <p className="text-xs text-gray-400 mt-1">No active QA department personnel found.</p>
+                <p className="text-xs text-gray-400 mt-1">No active personnel found.</p>
               )}
             </div>
           ) : (

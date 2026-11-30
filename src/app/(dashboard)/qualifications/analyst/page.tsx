@@ -2,7 +2,7 @@ import { getSession }          from '@/lib/auth'
 import { redirect }            from 'next/navigation'
 import { QualificationsView }  from '@/components/qualifications/QualificationsView'
 import {
-  PERMISSIONS, hasAnyRole, canManageQualifications, canViewReviewerQualifications,
+  PERMISSIONS, hasAnyRole, canManageQualifications,
 } from '@/lib/permissions'
 
 // Analyst qualification — technique competency of an analyst
@@ -15,15 +15,12 @@ export default async function AnalystQualificationsPage() {
   // Employee see only their own records; elevated roles see the org-wide view.
   const canManage   = canManageQualifications(session.user)
   const isOrgWide   = hasAnyRole(session.user, PERMISSIONS.VIEW_QUALIFICATIONS)
-  // Only people who also see the Reviewer card get the landing page to go back to
-  const hasLanding  = canViewReviewerQualifications(session.user)
 
   return (
     <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>
       <div className="max-w-7xl mx-auto">
 
-        {hasLanding && (
-          <a
+        <a
             href="/qualifications"
             className="text-sm flex items-center gap-1 mb-4 w-fit"
             style={{ color: '#2d6a4f' }}
@@ -33,7 +30,6 @@ export default async function AnalystQualificationsPage() {
             </svg>
             All qualification types
           </a>
-        )}
 
         <div className="flex items-start justify-between mb-6">
           <div>

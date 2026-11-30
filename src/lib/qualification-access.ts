@@ -1,5 +1,5 @@
 import {
-  PERMISSIONS, hasAnyRole, canViewReviewerQualifications,
+  PERMISSIONS, hasAnyRole,
   type SessionUser, type QualificationUser,
 } from '@/lib/permissions'
 
@@ -26,8 +26,6 @@ export function canViewQualificationRecord(
   user: QualificationUser & { id: string },
   qual: QualificationParties
 ): boolean {
-  // Reviewer qualifications are restricted to the Viewer and QA department
-  if (qual.type === 'REVIEWER' && !canViewReviewerQualifications(user)) return false
   if (hasOrgWideQualificationAccess(user)) return true
   const uid = user.id
   return (
