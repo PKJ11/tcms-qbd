@@ -1,0 +1,160 @@
+﻿
+> tcms@0.1.0 build
+> next build
+
+  ▲ Next.js 14.2.35
+  - Environments: .env
+  - Experiments (use with caution):
+    · instrumentationHook
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Skipping linting
+   Checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/84) ...
+   Generating static pages (21/84) 
+   Generating static pages (42/84) 
+   Generating static pages (63/84) 
+ ✓ Generating static pages (84/84)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                                     Size     First Load JS
+┌ ○ /                                                           169 B          87.6 kB
+├ ○ /_not-found                                                 876 B          88.3 kB
+├ ƒ /admin                                                      4.97 kB        92.4 kB
+├ ƒ /admin/organization                                         6 kB           93.4 kB
+├ ƒ /admin/validation                                           4.07 kB        91.5 kB
+├ ƒ /admin/validation/[id]                                      2.62 kB        90.1 kB
+├ ƒ /api/assessments/attempt/start                              0 B                0 B
+├ ƒ /api/assessments/attempt/submit                             0 B                0 B
+├ ƒ /api/assessments/attempts                                   0 B                0 B
+├ ƒ /api/assessments/banks                                      0 B                0 B
+├ ƒ /api/assessments/banks/[id]                                 0 B                0 B
+├ ƒ /api/assessments/banks/[id]/versions                        0 B                0 B
+├ ƒ /api/assessments/banks/[id]/versions/[versionId]            0 B                0 B
+├ ƒ /api/assessments/banks/[id]/working-set                     0 B                0 B
+├ ƒ /api/assessments/banks/[id]/working-set/questions           0 B                0 B
+├ ƒ /api/assessments/banks/[id]/working-set/questions/[itemId]  0 B                0 B
+├ ƒ /api/assessments/topic/[topicId]                            0 B                0 B
+├ ƒ /api/assignments                                            0 B                0 B
+├ ƒ /api/assignments/[id]                                       0 B                0 B
+├ ƒ /api/assignments/[id]/acknowledge                           0 B                0 B
+├ ƒ /api/assignments/[id]/materials/[materialId]/confirm        0 B                0 B
+├ ƒ /api/assignments/[id]/start                                 0 B                0 B
+├ ƒ /api/assignments/[id]/view                                  0 B                0 B
+├ ƒ /api/assignments/bulk-revert                                0 B                0 B
+├ ƒ /api/assignments/departments                                0 B                0 B
+├ ƒ /api/audit                                                  0 B                0 B
+├ ƒ /api/auth/[...nextauth]                                     0 B                0 B
+├ ƒ /api/auth/change-password                                   0 B                0 B
+├ ƒ /api/auth/logout-audit                                      0 B                0 B
+├ ƒ /api/content                                                0 B                0 B
+├ ƒ /api/content/[id]                                           0 B                0 B
+├ ƒ /api/content/[id]/versions/[versionId]/approve              0 B                0 B
+├ ƒ /api/content/[id]/versions/[versionId]/preview              0 B                0 B
+├ ƒ /api/content/[id]/versions/[versionId]/raw                  0 B                0 B
+├ ƒ /api/default-topics                                         0 B                0 B
+├ ƒ /api/default-topics/[id]                                    0 B                0 B
+├ ƒ /api/default-topics/meta                                    0 B                0 B
+├ ƒ /api/default-topics/team                                    0 B                0 B
+├ ƒ /api/departments                                            0 B                0 B
+├ ƒ /api/flagged-persons                                        0 B                0 B
+├ ƒ /api/flagged-persons/[id]/resolve                           0 B                0 B
+├ ƒ /api/notifications                                          0 B                0 B
+├ ƒ /api/notifications/[id]                                     0 B                0 B
+├ ƒ /api/notifications/scan                                     0 B                0 B
+├ ƒ /api/password-policy                                        0 B                0 B
+├ ƒ /api/personnel                                              0 B                0 B
+├ ƒ /api/personnel/[id]                                         0 B                0 B
+├ ƒ /api/personnel/[id]/scoped-trainings                        0 B                0 B
+├ ƒ /api/personnel/next-employee-id                             0 B                0 B
+├ ƒ /api/persons/search                                         0 B                0 B
+├ ƒ /api/qualifications                                         0 B                0 B
+├ ƒ /api/qualifications/[id]                                    0 B                0 B
+├ ƒ /api/qualifications/[id]/assign                             0 B                0 B
+├ ƒ /api/qualifications/[id]/certificate                        0 B                0 B
+├ ƒ /api/qualifications/[id]/documents                          0 B                0 B
+├ ƒ /api/qualifications/[id]/documents/[docId]                  0 B                0 B
+├ ƒ /api/qualifications/[id]/documents/[docId]/url              0 B                0 B
+├ ƒ /api/qualifications/eligible-signatories                    0 B                0 B
+├ ƒ /api/qualifications/matrix                                  0 B                0 B
+├ ƒ /api/qualifications/techniques                              0 B                0 B
+├ ƒ /api/reports/overdue                                        0 B                0 B
+├ ƒ /api/reports/qualification-status                           0 B                0 B
+├ ƒ /api/reports/sop-self-readout                               0 B                0 B
+├ ƒ /api/reports/stats                                          0 B                0 B
+├ ƒ /api/reports/topic-completion                               0 B                0 B
+├ ƒ /api/reports/trainers                                       0 B                0 B
+├ ƒ /api/reports/training-attendance                            0 B                0 B
+├ ƒ /api/reports/training-calendar                              0 B                0 B
+├ ƒ /api/reports/training-eval-objective                        0 B                0 B
+├ ƒ /api/reports/training-index/[personId]                      0 B                0 B
+├ ƒ /api/reports/training-matrix                                0 B                0 B
+├ ƒ /api/sections                                               0 B                0 B
+├ ƒ /api/topic-folders                                          0 B                0 B
+├ ƒ /api/topic-folders/[id]/topics                              0 B                0 B
+├ ƒ /api/topics                                                 0 B                0 B
+├ ƒ /api/topics/[id]                                            0 B                0 B
+├ ƒ /api/topics/[id]/collaborators                              0 B                0 B
+├ ƒ /api/topics/[id]/collaborators/[personId]                   0 B                0 B
+├ ƒ /api/trainer-certificates                                   0 B                0 B
+├ ƒ /api/trainer-certificates/[id]                              0 B                0 B
+├ ƒ /api/units                                                  0 B                0 B
+├ ƒ /api/validation/rtm                                         0 B                0 B
+├ ƒ /api/validation/runs                                        0 B                0 B
+├ ƒ /api/validation/runs/[id]                                   0 B                0 B
+├ ƒ /api/work-drafts                                            0 B                0 B
+├ ƒ /api/work-drafts/[draftKey]                                 0 B                0 B
+├ ƒ /api/work-drafts/purge                                      0 B                0 B
+├ ƒ /assessments                                                1.52 kB          89 kB
+├ ƒ /assessments/banks/[id]                                     6.99 kB         118 kB
+├ ƒ /assessments/banks/new                                      8.48 kB         120 kB
+├ ƒ /assignments                                                10.4 kB        97.8 kB
+├ ƒ /assignments/[id]                                           6.8 kB         94.2 kB
+├ ƒ /assignments/[id]/assessment                                3.4 kB          108 kB
+├ ƒ /assignments/new                                            8.47 kB         103 kB
+├ ƒ /audit-trail                                                3.6 kB           91 kB
+├ ○ /change-password                                            3.37 kB         100 kB
+├ ƒ /content                                                    5.68 kB        93.1 kB
+├ ƒ /content/upload                                             5.96 kB        93.4 kB
+├ ƒ /dashboard                                                  168 B          87.6 kB
+├ ƒ /default-topics                                             7.88 kB        95.3 kB
+├ ƒ /escalations                                                5.78 kB        93.2 kB
+├ ○ /forgot-password                                            1.15 kB        88.6 kB
+├ ○ /icon.jpg                                                   0 B                0 B
+├ ○ /login                                                      3.55 kB         108 kB
+├ ƒ /notifications                                              3.98 kB        91.4 kB
+├ ƒ /organization                                               2.55 kB          90 kB
+├ ƒ /password-policy                                            169 B          87.6 kB
+├ ƒ /personnel                                                  4.05 kB        91.5 kB
+├ ƒ /personnel/[id]                                             5.38 kB         113 kB
+├ ƒ /personnel/new                                              4.8 kB          119 kB
+├ ƒ /qualifications                                             169 B          87.6 kB
+├ ƒ /qualifications/[id]                                        8.96 kB        99.7 kB
+├ ƒ /qualifications/analyst                                     2.14 kB        97.1 kB
+├ ƒ /qualifications/new                                         7.15 kB         102 kB
+├ ƒ /qualifications/reviewer                                    823 B          92.5 kB
+├ ƒ /qualifications/techniques                                  5.63 kB        93.1 kB
+├ ƒ /refresher                                                  169 B          87.6 kB
+├ ƒ /refresher/new                                              169 B          87.6 kB
+├ ƒ /reports                                                    18.8 kB         110 kB
+├ ƒ /roles                                                      169 B          87.6 kB
+├ ƒ /topic-group                                                169 B          87.6 kB
+├ ƒ /topics                                                     5.02 kB        95.7 kB
+├ ƒ /topics/[id]                                                7.66 kB         115 kB
+├ ƒ /topics/[id]/report                                         3.89 kB        94.6 kB
+├ ƒ /topics/new                                                 4.33 kB         102 kB
+└ ○ /unauthorised                                               168 B          87.6 kB
++ First Load JS shared by all                                   87.4 kB
+  ├ chunks/2117-635f6dadfb5d1e01.js                             31.7 kB
+  ├ chunks/fd9d1056-5c076e3417ad0f43.js                         53.6 kB
+  └ other shared chunks (total)                                 2.06 kB
+
+
+ƒ Middleware                                                    70.1 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
