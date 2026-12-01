@@ -1,5 +1,6 @@
 'use client'
 
+import { assignmentStatusLabel } from '@/lib/assignment-status'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { formatDate } from '@/lib/utils'
 import type { AppRole } from '@/lib/types'
@@ -15,7 +16,7 @@ const STATUS_OPTIONS = [
   { value: 'IN_PROGRESS', label: 'In progress' },
   { value: 'NOT_STARTED', label: 'Not started' },
   { value: 'OVERDUE',     label: 'Overdue' },
-  { value: 'FAILED',      label: 'Failed' },
+  { value: 'FAILED',      label: 'Under review' },
 ]
 
 const DATE_FILTERS: DateFilterConfig[] = [
@@ -418,7 +419,7 @@ export function TrainingIndexReport({ userId, userName, roles, scope, scopedIds,
                         className="px-2 py-0.5 rounded-full text-xs font-semibold"
                         style={statusStyle}
                       >
-                        {entry.status}
+                        {assignmentStatusLabel(entry.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs" style={{ minWidth: '200px' }}>
