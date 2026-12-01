@@ -21,6 +21,10 @@ interface ApprovalSignModalProps {
   minLength?:  number
   nextApproverOptions?: NextApproverOption[]
   nextApproverLabel?:   string
+  // Confirm button text/colour — "Approve" (green) by default; the
+  // Reject – not competent window passes "Reject" (red).
+  confirmLabel?:        string
+  confirmColor?:        string
 }
 
 export function ApprovalSignModal({
@@ -34,6 +38,8 @@ export function ApprovalSignModal({
   minLength = 10,
   nextApproverOptions,
   nextApproverLabel = 'Select the next approver',
+  confirmLabel = 'Approve',
+  confirmColor = '#166534',
 }: ApprovalSignModalProps) {
   useEscapeKey(onCancel, isOpen)
   const [justification, setJustification] = useState('')
@@ -159,9 +165,9 @@ export function ApprovalSignModal({
             onClick={handleConfirm}
             disabled={!isValid || loading}
             className="px-4 py-2 rounded-lg text-sm font-medium text-white"
-            style={{ background: !isValid || loading ? '#9ca3af' : '#166534' }}
+            style={{ background: !isValid || loading ? '#9ca3af' : confirmColor }}
           >
-            {loading ? 'Processing...' : 'Approve'}
+            {loading ? 'Processing...' : confirmLabel}
           </button>
         </div>
       </div>
