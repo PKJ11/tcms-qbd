@@ -230,7 +230,7 @@ export function NotificationBell() {
             >
               <button
                 onClick={() => {
-                  setOpen(false)
+                  // keep the panel open so the refreshed list is visible
                   fetchNotifications()
                 }}
                 className="text-xs font-medium"
