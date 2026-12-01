@@ -27,7 +27,7 @@ const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }
   IN_PROGRESS: { bg: '#eff6ff', color: '#1d4ed8', label: 'In progress'  },
   COMPLETED:   { bg: '#f0fdf4', color: '#166534', label: 'Completed'    },
   OVERDUE:     { bg: '#fef2f2', color: '#dc2626', label: 'Overdue'      },
-  FAILED:      { bg: '#fef2f2', color: '#dc2626', label: 'Failed'       },
+  FAILED:      { bg: '#fff7ed', color: '#c2410c', label: 'Under review' },
   CANCELLED:   { bg: '#fef2f2', color: '#dc2626', label: 'Withdrawn'    },
 }
 
@@ -181,6 +181,7 @@ export function AllAssignmentsList({
           <option value="IN_PROGRESS">In progress</option>
           <option value="COMPLETED">Completed</option>
           <option value="OVERDUE">Overdue</option>
+          <option value="FAILED">Under review</option>
           <option value="CANCELLED">Withdrawn</option>
         </select>
 
