@@ -12,7 +12,7 @@ const STATUS_OPTIONS = [
   { value: 'IN_PROGRESS', label: 'In progress' },
   { value: 'NOT_STARTED', label: 'Not started' },
   { value: 'OVERDUE',     label: 'Overdue' },
-  { value: 'FAILED',      label: 'Failed' },
+  { value: 'FAILED',      label: 'Under review' },
 ]
 
 const DATE_FILTERS: DateFilterConfig[] = [

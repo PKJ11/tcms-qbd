@@ -1,5 +1,6 @@
 'use client'
 
+import { assignmentStatusLabel } from '@/lib/assignment-status'
 import { formatDate } from '@/lib/utils'
 
 export interface TopicTrainee {
@@ -66,7 +67,7 @@ export function TopicAssignmentsTable({
                   className="px-2 py-0.5 rounded-full text-xs font-semibold"
                   style={style}
                 >
-                  {t.status.replace('_', ' ')}
+                  {assignmentStatusLabel(t.status)}
                 </span>
               </td>
               <td className="px-4 py-3 text-xs text-gray-500">
