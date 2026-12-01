@@ -200,7 +200,7 @@ export function QualificationStatusReport({
                         className="px-2 py-0.5 rounded-full text-xs font-semibold"
                         style={statusStyle}
                       >
-                        {row.status}
+                        {STATUS_OPTIONS.find((o) => o.value === row.status)?.label ?? row.status}
                       </span>
                     </td>
                     {isReviewer && (
