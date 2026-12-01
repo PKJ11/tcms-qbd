@@ -360,8 +360,7 @@ export function AssignmentDetailView({ initialAssignment, isOwner = true }: { in
           material above is confirmed, then unlocks into a clear call to action. */}
       {isOwner &&
         trainingType === 'MATERIAL_MCQ' &&
-        assignment.status !== 'COMPLETED' &&
-        assignment.status !== 'CANCELLED' && (
+        !isClosed && (   // not once Completed, Under review (failed out) or Withdrawn
         <div
           className="bg-white rounded-2xl border p-6 mb-4"
           style={{ borderColor: allConfirmed ? '#bbf7d0' : '#e5e7eb' }}
