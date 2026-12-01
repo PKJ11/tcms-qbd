@@ -242,7 +242,11 @@ export function AssignmentDetailView({ initialAssignment, isOwner = true }: { in
         <h2 className="text-sm font-semibold text-gray-700 mb-4">Training material</h2>
 
         {approvedMaterials.length === 0 ? (
-          <p className="text-sm text-gray-400">No approved material available yet for this topic.</p>
+          <p className="text-sm text-gray-400">
+            {trainingType === 'ACKNOWLEDGEMENT_ONLY'
+              ? 'No material to review — read the statement above and acknowledge it.'
+              : 'No approved material available yet for this topic.'}
+          </p>
         ) : (
           <div className="flex flex-col gap-2">
             {approvedMaterials.map((material) => {
@@ -332,7 +336,9 @@ export function AssignmentDetailView({ initialAssignment, isOwner = true }: { in
                 <div className="text-xs" style={{ color: '#166534' }}>
                   {assignment.acknowledged
                     ? '✓ You have acknowledged this material'
-                    : 'After reviewing the material above, confirm you have read and understood it'}
+                    : approvedMaterials.length === 0
+                      ? 'Confirm you have read and understood the statement above'
+                      : 'After reviewing the material above, confirm you have read and understood it'}
                 </div>
                 {!assignment.acknowledged && (
                   <button

@@ -206,11 +206,14 @@ async function MyTrainingSection({ userId }: { userId: string }) {
     take:    5,
   })
 
-  const overdue   = assignments.filter((a) => a.status === 'OVERDUE').length
-  const pending   = assignments.filter((a) => a.status !== 'OVERDUE').length
-  const completed = await prisma.trainingAssignment.count({
-    where: { personId: userId, status: 'COMPLETED' },
-  })
+  // Counts cover all of the user's assignments (the list above is only the
+  // next 5). Pending = still to do (Not started / In progress); Under review
+  // (failed, awaiting the trainer) is not pending for the trainee.
+  const [pending, overdue, completed] = await Promise.all([
+    prisma.trainingAssignment.count({ where: { personId: userId, status: { in: ['NOT_STARTED', 'IN_PROGRESS'] } } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, status: 'OVERDUE' } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, status: 'COMPLETED' } }),
+  ])
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
