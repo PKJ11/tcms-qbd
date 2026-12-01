@@ -3,6 +3,7 @@ import { redirect }   from 'next/navigation'
 import { getAssignmentById } from '@/modules/assignments'
 import { AssignmentDetailView } from '@/components/assignments/AssignmentDetailView'
 import { hasAnyRole } from '@/lib/permissions'
+import { prisma } from '@/lib/prisma'
 
 export default async function AssignmentDetailPage({
   params,
@@ -21,6 +22,19 @@ export default async function AssignmentDetailPage({
   }
   const isOwner = assignment.person.id === session.user.id
 
+  // Failed Schedule cycles for this person + topic (escalation happens at 3)
+  // — counted up to and including this assignment, so an earlier cycle keeps its own number.
+  let failedCycles = 0
+  if (assignment.status === 'FAILED') {
+    const self = await prisma.trainingAssignment.findUnique({ where: { id: assignment.id }, select: { createdAt: true } })
+    failedCycles = await prisma.trainingAssignment.count({
+      where: {
+        personId: assignment.person.id, topicId: assignment.topic.id, trigger: 'SCHEDULE', status: 'FAILED',
+        ...(self ? { createdAt: { lte: self.createdAt } } : {}),
+      },
+    })
+  }
+
   return (
     <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>
       <div className="max-w-3xl mx-auto">
@@ -35,7 +49,7 @@ export default async function AssignmentDetailPage({
           {isOwner ? 'Back to my training' : 'Back to assignments'}
         </a>
 
-        <AssignmentDetailView initialAssignment={assignment} isOwner={isOwner} />
+        <AssignmentDetailView initialAssignment={assignment} isOwner={isOwner} failedCycles={failedCycles} />
       </div>
     </div>
   )

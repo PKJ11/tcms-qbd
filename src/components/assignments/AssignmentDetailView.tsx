@@ -84,7 +84,9 @@ interface Attempt {
 
 // isOwner = false when a reviewer (Administrator / Viewer / Trainer / Guest Trainer) opens someone else's
 // assignment: the page is read-only — no confirm, acknowledge or start-assessment actions (OQ 8.1.16).
-export function AssignmentDetailView({ initialAssignment, isOwner = true }: { initialAssignment: Assignment; isOwner?: boolean }) {
+export function AssignmentDetailView({ initialAssignment, isOwner = true, failedCycles = 0 }: { initialAssignment: Assignment; isOwner?: boolean; failedCycles?: number }) {
+  // Escalated for job-reassignment review once 3 Schedule cycles have failed
+  const escalated = failedCycles >= 3
   const [assignment, setAssignment] = useState(initialAssignment)
   const [viewerMaterial, setViewerMaterial] = useState<Material | null>(null)
   const [ackLoading, setAckLoading] = useState(false)
@@ -171,16 +173,28 @@ export function AssignmentDetailView({ initialAssignment, isOwner = true }: { in
           >
             <div className="font-semibold mb-0.5"><span className="inline-flex items-center gap-1.5"><Icon name="alert" size={14} />Training under Trainer review</span></div>
             {isOwner ? (
+              escalated ? (
+                <div>
+                  You have been unable to achieve competency on this topic after the maximum number
+                  of retraining cycles. Your Trainer has been notified and will contact
+                  you regarding next steps. Please speak with your manager in the meantime.
+                </div>
+              ) : (
+                <div>
+                  You have used all assessment attempts for this training. Your Trainer has been
+                  notified and will review whether retraining is assigned.
+                </div>
+              )
+            ) : escalated ? (
               <div>
-                You have been unable to achieve competency on this topic after the maximum number
-                of retraining cycles. Your Trainer has been notified and will contact
-                you regarding next steps. Please speak with your manager in the meantime.
+                This trainee has been unable to achieve competency on this topic after the maximum
+                number of retraining cycles ({failedCycles}). The respective Trainer has been notified
+                and must review the job responsibilities (Escalations).
               </div>
             ) : (
               <div>
-                This trainee has been unable to achieve competency on this topic after the maximum
-                number of retraining cycles. The respective Trainer has been notified and will
-                review whether retraining is assigned.
+                This trainee has used all assessment attempts (failed cycle {failedCycles} of 3). The
+                respective Trainer has been notified and will review whether retraining is assigned.
               </div>
             )}
           </div>
