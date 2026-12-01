@@ -47,6 +47,8 @@ export function useWorkDraft<T>(draftKey: string, opts: Options<T>): WorkDraftAp
   isEmptyRef.current = isEmpty
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // true while a debounced autosave is waiting — flushed if the user leaves the page first
+  const pendingRef  = useRef(false)
   const keyRef = useRef(draftKey)
   keyRef.current = draftKey
   const url = `/api/work-drafts/${encodeURIComponent(draftKey)}`
@@ -105,7 +107,8 @@ export function useWorkDraft<T>(draftKey: string, opts: Options<T>): WorkDraftAp
     }
     if (lockedRef.current) return
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => save(false), WORK_DRAFT_AUTOSAVE_DEBOUNCE_MS)
+    pendingRef.current = true
+    debounceRef.current = setTimeout(() => { pendingRef.current = false; save(false) }, WORK_DRAFT_AUTOSAVE_DEBOUNCE_MS)
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
@@ -120,7 +123,17 @@ export function useWorkDraft<T>(draftKey: string, opts: Options<T>): WorkDraftAp
     return () => window.removeEventListener(SESSION_ENDING_EVENT, onEnding)
   }, [enabled, save])
 
+  // Leaving the form (navigating to another page or closing the tab) before the
+  // debounce fires must not lose the input — save it straight away.
+  useEffect(() => {
+    if (!enabled) return
+    const flush = () => { if (pendingRef.current) { pendingRef.current = false; save(true) } }
+    window.addEventListener('pagehide', flush)
+    return () => { window.removeEventListener('pagehide', flush); flush() }
+  }, [enabled, save])
+
   const clear = useCallback(() => {
+    pendingRef.current = false
     if (debounceRef.current) clearTimeout(debounceRef.current)
     lockedRef.current = false
     void fetch(url, { method: 'DELETE' }).catch(() => {})
