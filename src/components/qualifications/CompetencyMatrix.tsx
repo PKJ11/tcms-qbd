@@ -32,7 +32,8 @@ const CELL_STYLES: Record<string, { bg: string; color: string; label: string }> 
   IN_PROGRESS: { bg: '#eff6ff', color: '#1d4ed8', label: 'In progress' },
   RETURNED:    { bg: '#fffbeb', color: '#b45309', label: 'Returned' },
   INITIATED:   { bg: '#f5f3ff', color: '#6d28d9', label: 'Initiated'   },
-  NONE:        { bg: '#f9fafb', color: '#9ca3af', label: '—'           },
+  REVOKED:     { bg: '#f3f4f6', color: '#6b7280', label: 'Revoked'     },
+  NONE:       { bg: '#f9fafb', color: '#9ca3af', label: '—'           },
 }
 
 export function CompetencyMatrix({ isOrgWide, isSubScope }: Props) {

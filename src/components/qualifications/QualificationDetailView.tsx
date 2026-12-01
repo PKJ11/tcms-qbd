@@ -735,6 +735,8 @@ export function QualificationDetailView({
         loading={actionLoading}
         onConfirm={(justification, password) => handleReject(justification, password)}
         onCancel={() => { setShowRejectModal(false); setModalError(null) }}
+        confirmLabel="Reject"
+        confirmColor="#dc2626"
       />
 
       {/* Return for changes */}

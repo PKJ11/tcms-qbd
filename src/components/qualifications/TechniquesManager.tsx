@@ -110,7 +110,7 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
                 </label>
                 <input
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(e) => { setForm({ ...form, name: e.target.value }); setError(null) }}
                   placeholder="e.g. HPLC Assay — STP-042"
                   className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
                   style={{ borderColor: '#d1d5db' }}
@@ -153,7 +153,7 @@ export function TechniquesManager({ techniques: initial, canCreate }: Props) {
                 </label>
                 <select
                   value={form.departmentId}
-                  onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
+                  onChange={(e) => { setForm({ ...form, departmentId: e.target.value }); setError(null) }}
                   className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
                   style={{ borderColor: '#d1d5db' }}
                 >
