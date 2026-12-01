@@ -1,4 +1,5 @@
 import { getSession }  from '@/lib/auth'
+import { assignmentStatusLabel } from '@/lib/assignment-status'
 import { redirect }    from 'next/navigation'
 import { prisma }      from '@/lib/prisma'
 import { formatDate }  from '@/lib/utils'
@@ -255,10 +256,11 @@ async function MyTrainingSection({ userId }: { userId: string }) {
                   style={
                     a.status === 'OVERDUE'     ? { background: '#fef2f2', color: '#dc2626' } :
                     a.status === 'IN_PROGRESS' ? { background: '#eff6ff', color: '#1d4ed8' } :
+                    a.status === 'FAILED'      ? { background: '#fff7ed', color: '#c2410c' } :
                                                  { background: '#f9fafb', color: '#6b7280'  }
                   }
                 >
-                  {a.status.replace('_', ' ')}
+                  {assignmentStatusLabel(a.status)}
                 </span>
               </a>
             ))}
