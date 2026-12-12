@@ -110,29 +110,45 @@ export function CreatePersonForm({ departments }: Props) {
     return () => { cancelled = true }
   }, [employeeType])
 
-  // Fetch potential managers when department changes (Administrator + Trainer only)
+  // Fetch potential managers when department changes: Administrators and
+  // Trainers of the selected department, plus every active Viewer from any
+  // department.
   useEffect(() => {
     if (!form.departmentId) {
       setManagers([])
       return
     }
 
+    let cancelled = false
+
     async function fetchManagers() {
-      const params = new URLSearchParams({
+      const deptParams = new URLSearchParams({
         departmentId: form.departmentId,
         isActive:     'true',
       })
-      const res  = await fetch(`/api/personnel?${params}`)
-      const data = await res.json()
+      const viewerParams = new URLSearchParams({ role: 'VIEWER', isActive: 'true' })
+
+      const [deptRes, viewerRes] = await Promise.all([
+        fetch(`/api/personnel?${deptParams}`),
+        fetch(`/api/personnel?${viewerParams}`),
+      ])
+      const [deptData, viewerData] = await Promise.all([deptRes.json(), viewerRes.json()])
 
       const managerRoles: AppRole[] = ['ADMINISTRATOR', 'TRAINER']
-      const filtered = (data.persons ?? []).filter(
+      const deptManagers: (Manager & { roles: AppRole[] })[] = (deptData.persons ?? []).filter(
         (p: { roles: AppRole[] }) => p.roles.some((r) => managerRoles.includes(r))
       )
-      setManagers(filtered)
+      const viewers: Manager[] = viewerData.persons ?? []
+
+      const seen   = new Set(deptManagers.map((m) => m.id))
+      const merged = [...deptManagers, ...viewers.filter((v) => !seen.has(v.id))]
+        .sort((a, b) => a.name.localeCompare(b.name))
+
+      if (!cancelled) setManagers(merged)
     }
 
     fetchManagers()
+    return () => { cancelled = true }
   }, [form.departmentId])
 
   function handleEmployeeTypeChange(type: EmployeeType) {
@@ -566,7 +582,7 @@ export function CreatePersonForm({ departments }: Props) {
               ))}
             </select>
             <p className="text-xs text-gray-400 mt-1">
-              Only active Administrators and Trainers are shown.
+              Shows active Administrators and Trainers of this department, and all active Viewers.
             </p>
           </div>
 

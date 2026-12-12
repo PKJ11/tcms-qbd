@@ -81,27 +81,45 @@ export function EditPersonForm({ person, departments }: Props) {
     setSections(unit?.sections ?? [])
   }, [unitId, departmentId, departments])
 
-  // Fetch potential managers for the currently selected department
+  // Fetch potential managers: Administrators and Trainers of the selected
+  // department, plus every active Viewer from any department. The person
+  // being edited is never offered as their own manager.
   useEffect(() => {
     if (!departmentId) {
       setManagers([])
       return
     }
 
+    let cancelled = false
+
     async function fetchManagers() {
-      const params = new URLSearchParams({ departmentId, isActive: 'true' })
-      const res  = await fetch(`/api/personnel?${params}`)
-      const data = await res.json()
+      const deptParams   = new URLSearchParams({ departmentId, isActive: 'true' })
+      const viewerParams = new URLSearchParams({ role: 'VIEWER', isActive: 'true' })
+
+      const [deptRes, viewerRes] = await Promise.all([
+        fetch(`/api/personnel?${deptParams}`),
+        fetch(`/api/personnel?${viewerParams}`),
+      ])
+      const [deptData, viewerData] = await Promise.all([deptRes.json(), viewerRes.json()])
 
       const managerRoles: AppRole[] = ['ADMINISTRATOR', 'TRAINER']
-      const filtered = (data.persons ?? []).filter(
+      const deptManagers: (Manager & { roles: AppRole[] })[] = (deptData.persons ?? []).filter(
         (p: { id: string; roles: AppRole[] }) =>
           p.id !== person.id && p.roles.some((r) => managerRoles.includes(r))
       )
-      setManagers(filtered)
+      const viewers: Manager[] = (viewerData.persons ?? []).filter(
+        (p: Manager) => p.id !== person.id
+      )
+
+      const seen   = new Set(deptManagers.map((m) => m.id))
+      const merged = [...deptManagers, ...viewers.filter((v) => !seen.has(v.id))]
+        .sort((a, b) => a.name.localeCompare(b.name))
+
+      if (!cancelled) setManagers(merged)
     }
 
     fetchManagers()
+    return () => { cancelled = true }
   }, [departmentId, person.id])
 
   function handleDepartmentChange(e: React.ChangeEvent<HTMLSelectElement>) {
@@ -457,7 +475,7 @@ export function EditPersonForm({ person, departments }: Props) {
               ))}
             </select>
             <p className="text-xs text-gray-400 mt-1">
-              Only active Administrators and Trainers are shown.
+              Shows active Administrators and Trainers of this department, and all active Viewers.
             </p>
           </div>
 
