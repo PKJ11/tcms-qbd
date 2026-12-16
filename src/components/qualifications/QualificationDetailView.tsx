@@ -9,6 +9,7 @@ import { Icon, type IconName } from '@/components/ui/Icon'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { qualificationSubject } from '@/modules/qualification/kinds'
 import { exportWithJustification } from '@/lib/export-with-justification'
+import { uploadWithProgress } from '@/lib/upload-with-progress'
 
 interface Signatory {
   id:            string
@@ -231,12 +232,11 @@ export function QualificationDetailView({
     formData.append('file', file)
     formData.append('description', description)
 
-    const res  = await fetch(`/api/qualifications/${qualificationId}/documents`, { method: 'POST', body: formData })
-    const data = await res.json()
+    const res = await uploadWithProgress(`/api/qualifications/${qualificationId}/documents`, formData)
     setUploading(false)
 
     if (!res.ok) {
-      showToast(data.message ?? 'Upload failed', 'error')
+      showToast(res.data.message ?? 'Upload failed', 'error')
       return
     }
 
