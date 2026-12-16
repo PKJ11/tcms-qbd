@@ -55,8 +55,11 @@ export default withAuth(
   }
 )
 
+// The two file-upload endpoints (api/content, api/qualifications/<id>/documents)
+// are excluded so large multipart bodies stream straight to the route instead
+// of passing through middleware first. Both routes check the session themselves.
 export const config = {
   matcher: [
-    '/((?!api/auth|login|forgot-password|change-password|_next/static|_next/image|favicon.ico|icon.jpg).*)',
+    '/((?!api/auth|api/content$|api/qualifications/[^/]+/documents$|login|forgot-password|change-password|_next/static|_next/image|favicon.ico|icon.jpg).*)',
   ],
 }

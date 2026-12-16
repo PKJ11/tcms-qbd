@@ -4,6 +4,9 @@ import { useState, useRef } from 'react'
 import { useRouter }        from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
 import { useFeedback } from '@/components/ui/Feedback'
+import { uploadWithProgress } from '@/lib/upload-with-progress'
+
+const MAX_UPLOAD_MB = 100
 
 interface Topic { id: string; name: string }
 interface Props  { topics: Topic[]; initialTopicId?: string }
@@ -33,6 +36,7 @@ export function UploadMaterialForm({ topics, initialTopicId }: Props) {
   const [loading,    setLoading]    = useState(false)
   const [error,      setError]      = useState<string | null>(null)
   const [progress,   setProgress]   = useState(0)
+  const [stage,      setStage]      = useState<'uploading' | 'saving'>('uploading')
 
   const selectedFileType = FILE_TYPES.find((f) => f.value === form.fileType)
 
@@ -69,9 +73,17 @@ export function UploadMaterialForm({ topics, initialTopicId }: Props) {
 
   async function handleConfirm(justification: string) {
     setModalOpen(false)
-    setLoading(true)
     setError(null)
-    setProgress(10)
+
+    // Same limit the server enforces — reject before sending the bytes.
+    if (file!.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setError(`File size exceeds ${MAX_UPLOAD_MB}MB limit.`)
+      return
+    }
+
+    setLoading(true)
+    setStage('uploading')
+    setProgress(0)
 
     const formData = new FormData()
     formData.append('file',          file!)
@@ -81,23 +93,23 @@ export function UploadMaterialForm({ topics, initialTopicId }: Props) {
     formData.append('fileType',      form.fileType)
     formData.append('justification', justification)
 
-    setProgress(40)
-
-    const res = await fetch('/api/content', {
-      method: 'POST',
-      body:   formData,
+    // Real transfer progress fills 0–90%; the last 10% is the server
+    // storing the file and recording the version.
+    const res = await uploadWithProgress('/api/content', formData, (pct) => {
+      setProgress(Math.round(pct * 0.9))
+      if (pct >= 100) setStage('saving')
     })
 
-    setProgress(90)
-    const data = await res.json()
-    setProgress(100)
     setLoading(false)
+    setStage('uploading')
 
     if (!res.ok) {
-      setError(data.message ?? 'Upload failed.')
+      setError(res.data.message ?? 'Upload failed.')
       setProgress(0)
       return
     }
+
+    setProgress(100)
 
     toast.success('Training material uploaded.')
     router.push(`/topics/${form.topicId}`)
@@ -251,10 +263,10 @@ export function UploadMaterialForm({ topics, initialTopicId }: Props) {
           </div>
 
           {/* Progress bar */}
-          {loading && progress > 0 && (
+          {loading && (
             <div>
               <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
-                <span>Uploading to MinIO...</span>
+                <span>{stage === 'saving' ? 'Saving file on server...' : 'Uploading file...'}</span>
                 <span>{progress}%</span>
               </div>
               <div
