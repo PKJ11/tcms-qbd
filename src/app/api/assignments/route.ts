@@ -7,6 +7,7 @@ import {
   personHasSubordinates,
 } from '@/modules/assignments'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { getSelectedYear } from '@/lib/year-filter'
 
 const CAN_VIEW_ALL_ORGS = ['ADMINISTRATOR', 'TRAINER', 'GUEST_TRAINER', 'VIEWER'] as const
 
@@ -18,9 +19,11 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const view = searchParams.get('view')
+  // Year-wise view: the year picked in the Year drop-down
+  const year = getSelectedYear()
 
   if (view === 'mine') {
-    const assignments = await getMyAssignments(session.user.id)
+    const assignments = await getMyAssignments(session.user.id, year)
     return NextResponse.json({ assignments })
   }
 
@@ -30,6 +33,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ message: 'You do not have permission to perform this action.' }, { status: 403 })
     }
     const assignments = await getAssignments({
+    year,
       assignedById: session.user.id,
       topicId:      searchParams.get('topicId') ?? undefined,
       status:       searchParams.get('status')  ?? undefined,
@@ -43,6 +47,7 @@ export async function GET(req: NextRequest) {
   // Org-wide visibility — Trainer, Guest Trainer, Viewer
   if (hasAnyRole(session.user, [...CAN_VIEW_ALL_ORGS])) {
     const assignments = await getAssignments({
+      year,
       personId:     searchParams.get('personId') ?? undefined,
       topicId:      searchParams.get('topicId')  ?? undefined,
       status:       searchParams.get('status')   ?? undefined,
@@ -62,6 +67,7 @@ export async function GET(req: NextRequest) {
   }
 
   const assignments = await getAssignments({
+      year,
     personId:     searchParams.get('personId') ?? undefined,
     topicId:      searchParams.get('topicId')  ?? undefined,
     status:       searchParams.get('status')   ?? undefined,

@@ -231,7 +231,7 @@ export function CreateBankForm({ topics, initialTopicId }: Props) {
 
           {/* MCQ settings — fixed by SOP, not configurable */}
           <div className="flex items-center gap-2 px-4 py-3 rounded-lg border text-sm text-gray-600" style={{ borderColor: '#e5e7eb', background: '#f9fafb' }}>
-            Every assessment uses the SOP-fixed settings: <strong>80%</strong> pass mark, <strong>5</strong> questions per attempt, <strong>3</strong> max attempts.
+            Every assessment uses the SOP-fixed settings: <strong>100%</strong> pass mark, <strong>5</strong> questions per attempt, <strong>3</strong> max attempts.
           </div>
         </div>
       </div>
@@ -452,7 +452,7 @@ export function CreateBankForm({ topics, initialTopicId }: Props) {
       <JustificationModal
         isOpen={modalOpen}
         title="Confirm assessment questions creation"
-        description={`This saves ${questions.length} question${questions.length === 1 ? '' : 's'} as version 1.0 — SOP-fixed 80% pass mark, 5 questions per attempt, 3 max attempts.`}
+        description={`This saves ${questions.length} question${questions.length === 1 ? '' : 's'} as version 1.0 — SOP-fixed 100% pass mark, 5 questions per attempt, 3 max attempts.`}
         onConfirm={handleConfirm}
         onCancel={() => setModalOpen(false)}
         loading={loading}

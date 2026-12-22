@@ -111,6 +111,7 @@ export default async function PersonDetailPage({
             <EditPersonForm
               person={{
                 id:           person.id,
+                name:         person.name,
                 roles:        person.roles,
                 designation:  person.designation,
                 email:        person.email ?? '',

@@ -5,4 +5,8 @@ export async function register() {
 
   const { startTrainingCalendarReminderScheduler } = await import('./modules/notifications/calendar-reminders')
   startTrainingCalendarReminderScheduler()
+
+  // Tests left open past their time limit are recorded as failed
+  const { startAssessmentSessionSweeper } = await import('./modules/assessment/session')
+  startAssessmentSessionSweeper()
 }

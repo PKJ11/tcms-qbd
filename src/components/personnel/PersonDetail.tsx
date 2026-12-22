@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
+import { CalendarHandoverModal, checkCalendarHandover, type HandoverInfo } from './CalendarHandoverModal'
 
 interface Person {
   id:       string
@@ -18,6 +19,17 @@ export function PersonDetail({ person }: { person: Person }) {
   const [action,       setAction]       = useState<ActionType>(null)
   const [modalLoading, setModalLoading] = useState(false)
   const [result,       setResult]       = useState<string | null>(null)
+  // Training Calendar owner hand-over, chosen before deactivating
+  const [handover,     setHandover]     = useState<HandoverInfo | null>(null)
+  const [replacementId, setReplacementId] = useState<string | null | undefined>(undefined)
+
+  async function startDeactivate() {
+    setResult(null)
+    setReplacementId(undefined)
+    const info = await checkCalendarHandover(person.id, { deactivate: true })
+    if (info) setHandover(info)
+    else setAction('deactivate')
+  }
 
   const modalConfig: Record<
     NonNullable<ActionType>,
@@ -44,7 +56,10 @@ export function PersonDetail({ person }: { person: Person }) {
     const res = await fetch(`/api/personnel/${person.id}`, {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ action, justification, password }),
+      body:    JSON.stringify({
+        action, justification, password,
+        ...(action === 'deactivate' && replacementId !== undefined && { calendarReplacementId: replacementId }),
+      }),
     })
 
     const data = await res.json()
@@ -98,7 +113,7 @@ export function PersonDetail({ person }: { person: Person }) {
 
           {person.isActive && (
             <button
-              onClick={() => setAction('deactivate')}
+              onClick={startDeactivate}
               className="px-4 py-2 rounded-lg text-sm border font-medium transition-colors"
               style={{ borderColor: '#fecaca', color: '#dc2626' }}
             >
@@ -120,6 +135,15 @@ export function PersonDetail({ person }: { person: Person }) {
           </div>
         )}
       </div>
+
+      {handover && (
+        <CalendarHandoverModal
+          personName={person.name}
+          info={handover}
+          onCancel={() => setHandover(null)}
+          onConfirm={(id) => { setReplacementId(id); setHandover(null); setAction('deactivate') }}
+        />
+      )}
 
       <JustificationModal
         isOpen={!!action}

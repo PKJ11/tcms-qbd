@@ -1,16 +1,19 @@
 // Training Calendar reminders.
 //
-// For every planned (ticked) month that a trainer has not yet marked
-// completed, the Trainers of that calendar's department + unit get an in-app
-// reminder every day at 10:00 and 16:00 (server local time), starting 2 days
-// before the planned month begins and continuing until someone clicks
-// "Completed" in the Training Calendar.
+// For every planned month of an approved unit calendar that has not been
+// marked completed, an in-app reminder goes every day at 10:00 and 16:00
+// (server local time), starting 2 days before the planned month begins and
+// continuing until one of the calendar's owners clicks "Completed", to:
+//   * the 2 QA Trainers named on the approved calendar (they assign it),
+//   * the calendar's reviewer, and
+//   * every active Viewer.
 //
-// Each reminder slot ("2026-02-27-AM") is sent at most once per planned month:
-// the slot is claimed atomically on the mark row before notifying, so restarts,
-// several server workers or a manual run never send duplicates.
+// Each reminder slot ("2027-02-27-AM") is sent at most once per planned month:
+// the slot is claimed atomically on the calendar slot row before notifying, so
+// restarts, several server workers or a manual run never send duplicates.
 
 import { prisma } from '@/lib/prisma'
+import { calendarLink } from '@/modules/training-calendar/links'
 
 export const REMINDER_HOURS = { AM: 10, PM: 16 } as const
 const LEAD_DAYS      = 2
@@ -47,85 +50,91 @@ export async function runTrainingCalendarReminders(now = new Date()): Promise<{
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
-  // Open (not completed) planned months — reminder window has started
-  const marks = await prisma.trainingCalendarMark.findMany({
-    where: {
-      completedAt: null,
-      year:        { lte: now.getFullYear() + 1 },
-      row:         { departmentId: { not: null }, unitId: { not: null } },
-    },
+  // Approved calendars up to next year, with their owners and reviewer
+  const calendars = await prisma.trainingCalendar.findMany({
+    where:  { status: 'APPROVED', year: { lte: now.getFullYear() + 1 } },
     select: {
-      id: true, year: true, month: true, lastReminderSlot: true,
-      row: {
+      unitCode: true, year: true, reviewerId: true,
+      owners: { select: { personId: true } },
+      items:  {
         select: {
-          id: true, title: true, topicId: true, departmentId: true, unitId: true,
-          topic:      { select: { name: true, isActive: true } },
+          topicId: true, departmentId: true, months: true,
+          topic: { select: { name: true, isActive: true } },
           department: { select: { name: true } },
-          unit:       { select: { name: true } },
         },
       },
     },
   })
+  if (calendars.length === 0) return { slot, reminded: 0, notified: 0 }
 
-  const due = marks.filter((m) =>
-    m.lastReminderSlot !== slot &&
-    (!m.row.topicId || m.row.topic?.isActive) &&          // hidden rows don't remind
-    today >= reminderWindowStart(m.year, m.month)
-  )
-  if (due.length === 0) return { slot, reminded: 0, notified: 0 }
-
-  // Trainers per department + unit
-  const trainerCache = new Map<string, string[]>()
-  async function trainersOf(departmentId: string, unitId: string) {
-    const key = `${departmentId}:${unitId}`
-    if (!trainerCache.has(key)) {
-      const people = await prisma.person.findMany({
-        where:  { isActive: true, departmentId, unitId, roles: { some: { role: 'TRAINER' } } },
-        select: { id: true },
-      })
-      trainerCache.set(key, people.map((p) => p.id))
-    }
-    return trainerCache.get(key)!
-  }
+  const viewers = (await prisma.person.findMany({
+    where:  { isActive: true, roles: { some: { role: 'VIEWER' } } },
+    select: { id: true },
+  })).map((p) => p.id)
 
   let reminded = 0
   let notified = 0
-  for (const m of due) {
-    // Claim the slot first — only one process ever sends this reminder
-    const claimed = await prisma.trainingCalendarMark.updateMany({
-      where: {
-        id: m.id, completedAt: null,
-        OR: [{ lastReminderSlot: null }, { lastReminderSlot: { not: slot } }],
-      },
-      data:  { lastReminderSlot: slot },
+  for (const cal of calendars) {
+    const recipients = [...new Set([
+      ...cal.owners.map((o) => o.personId),
+      ...(cal.reviewerId ? [cal.reviewerId] : []),
+      ...viewers,
+    ])]
+    if (recipients.length === 0) continue
+    const active = new Set((await prisma.person.findMany({
+      where:  { id: { in: recipients }, isActive: true },
+      select: { id: true },
+    })).map((p) => p.id))
+
+    const slots = await prisma.trainingCalendarSlot.findMany({
+      where:  { unitCode: cal.unitCode, year: cal.year, completedAt: null },
+      select: { id: true, month: true, topicId: true, departmentKey: true, lastReminderSlot: true },
     })
-    if (claimed.count === 0) continue
-    reminded++
 
-    const trainers = await trainersOf(m.row.departmentId!, m.row.unitId!)
-    if (trainers.length === 0) continue
+    for (const s of slots) {
+      // Only months still planned on the approved version
+      const item = cal.items.find((i) =>
+        i.topicId === s.topicId && (i.departmentId ?? 'ALL') === s.departmentKey && i.months.includes(s.month))
+      if (!item || !item.topic.isActive) continue
+      if (s.lastReminderSlot === slot) continue
+      if (today < reminderWindowStart(cal.year, s.month)) continue
 
-    const title     = m.row.topic?.name ?? m.row.title
-    const monthName = `${MONTH_NAMES[m.month - 1]} ${m.year}`
-    const where     = `${m.row.department?.name ?? ''} · ${m.row.unit?.name ?? ''}`
-    const monthEnd  = new Date(m.year, m.month, 0)
-    const overdue   = today > monthEnd
-    const link      = `/reports?open=training-calendar&departmentId=${m.row.departmentId}&unitId=${m.row.unitId}&year=${m.year}`
+      // Claim the slot first — only one process ever sends this reminder
+      const claimed = await prisma.trainingCalendarSlot.updateMany({
+        where: {
+          id: s.id, completedAt: null,
+          OR: [{ lastReminderSlot: null }, { lastReminderSlot: { not: slot } }],
+        },
+        data:  { lastReminderSlot: slot },
+      })
+      if (claimed.count === 0) continue
+      reminded++
 
-    await prisma.notification.createMany({
-      data: trainers.map((personId) => ({
-        personId,
-        type:    overdue ? ('OVERDUE' as const) : ('DUE_SOON' as const),
-        channel: 'IN_APP' as const,
-        title:   overdue ? `Training calendar: "${title}" not yet completed` : `Training calendar: "${title}" planned for ${monthName}`,
-        message: (overdue
-          ? `"${title}" was planned for ${monthName} (${where}) and is not marked completed yet.`
-          : `"${title}" is planned for ${monthName} (${where}).`) +
-          ' If the training is completed, click Completed in the Training Calendar.',
-        link,
-      })),
-    })
-    notified += trainers.length
+      const title     = item.topic.name
+      const monthName = `${MONTH_NAMES[s.month - 1]} ${cal.year}`
+      const where     = `${cal.unitCode} · ${item.department?.name ?? 'All departments'}`
+      const monthEnd  = new Date(cal.year, s.month, 0)
+      const overdue   = today > monthEnd
+      const to        = recipients.filter((id) => active.has(id))
+      if (to.length === 0) continue
+
+      await prisma.notification.createMany({
+        data: to.map((personId) => ({
+          personId,
+          type:    overdue ? ('OVERDUE' as const) : ('DUE_SOON' as const),
+          channel: 'IN_APP' as const,
+          title:   overdue
+            ? `Training calendar: "${title}" not yet completed`
+            : `Training calendar: "${title}" planned for ${monthName}`,
+          message: (overdue
+            ? `"${title}" was planned for ${monthName} (${where}) and is not marked completed yet.`
+            : `"${title}" is planned for ${monthName} (${where}).`) +
+            ' The QA Trainers named on the calendar assign it from the Training Calendar and click Completed when it is done.',
+          link: calendarLink(cal.unitCode, cal.year),
+        })),
+      })
+      notified += to.length
+    }
   }
 
   return { slot, reminded, notified }

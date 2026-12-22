@@ -2,16 +2,18 @@ import { Document, Page, View, Text, Svg, Polyline } from '@react-pdf/renderer'
 import { letterheadStyles as s, BORDER } from './styles'
 import { Letterhead } from './Letterhead'
 import { PdfFooter } from './PdfFooter'
-import type { TrainingCalendarData } from '../types'
+import type { CalendarView } from '@/modules/training-calendar/service'
+import { formatDate } from '@/lib/utils'
 
 // Physical form: QbD/QA/F/007-03, Ver. No. 08.
 const FORMAT_NO       = 'QbD/QA/F/007-03'
 const VERSION_NO      = '08'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const SR_W    = '6%'
-const TITLE_W = '28%'
-const MONTH_W = '5.5%' // 12 × 5.5 = 66%
+const SR_W    = '5%'
+const TITLE_W = '23%'
+const DEPT_W  = '12%'
+const MONTH_W = '5%' // 12 × 5 = 60%
 
 const cell = {
   borderRightWidth: 1,
@@ -44,9 +46,9 @@ function Tick() {
 }
 
 export function TrainingCalendarPdf({
-  data, preparedByName, preparedDate,
+  view, preparedByName, preparedDate,
 }: {
-  data:           TrainingCalendarData
+  view:           CalendarView
   preparedByName: string
   preparedDate:   string
 }) {
@@ -56,7 +58,7 @@ export function TrainingCalendarPdf({
         <Letterhead
           title="TRAINING CALENDAR"
           formatNo={FORMAT_NO}
-          department={data.department.name}
+          department={view.unit.name}
           preparedByName={preparedByName}
           preparedDate={preparedDate}
           showControlledMeta={false}
@@ -66,7 +68,7 @@ export function TrainingCalendarPdf({
           TRAINING CALENDAR
         </Text>
         <Text style={[s.label, { marginBottom: 6 }]}>
-          Department: {data.department.name}   ·   Unit: {data.unit.name}   ·   Year: {data.year}
+          Unit: {view.unit.name}   ·   Year: {view.year}   ·   Version: {view.selected?.version ?? '—'}   ·   Status: {view.selected?.status ?? '—'}
         </Text>
 
         <View style={{ borderTopWidth: 1, borderTopColor: BORDER, borderLeftWidth: 1, borderLeftColor: BORDER }}>
@@ -74,31 +76,47 @@ export function TrainingCalendarPdf({
           <View style={{ flexDirection: 'row', backgroundColor: '#e9ece9' }} fixed>
             <Text style={[cell, { width: SR_W, fontFamily: 'Helvetica-Bold' }]}>Sr. No.</Text>
             <Text style={[cell, { width: TITLE_W, fontFamily: 'Helvetica-Bold' }]}>Topic of Training</Text>
+            <Text style={[cell, { width: DEPT_W, fontFamily: 'Helvetica-Bold' }]}>Department</Text>
             {MONTHS.map((m) => (
               <Text key={m} style={[cell, { width: MONTH_W, fontFamily: 'Helvetica-Bold', textAlign: 'center' }]}>{m}</Text>
             ))}
           </View>
 
-          {data.rows.length === 0 ? (
+          {view.items.length === 0 ? (
             <View style={{ flexDirection: 'row' }}>
               <Text style={[cell, { width: '100%', borderRightWidth: 0 }]}>
                 No trainings have been added to the calendar yet.
               </Text>
             </View>
           ) : (
-            data.rows.map((row, i) => (
+            view.items.map((row, i) => (
               <View key={row.id} style={{ flexDirection: 'row' }} wrap={false}>
                 <Text style={[cell, { width: SR_W, textAlign: 'center' }]}>{i + 1}.</Text>
-                <Text style={[cell, { width: TITLE_W }]}>{row.title}</Text>
-                {row.months.map((on, mi) => (
+                <Text style={[cell, { width: TITLE_W }]}>{row.topicName}</Text>
+                <Text style={[cell, { width: DEPT_W }]}>{row.department}</Text>
+                {MONTHS.map((_, mi) => (
                   <View key={mi} style={[cell, { width: MONTH_W, alignItems: 'center' }]}>
-                    {on ? <Tick /> : null}
+                    {row.months.includes(mi + 1) ? <Tick /> : null}
                   </View>
                 ))}
               </View>
             ))
           )}
         </View>
+
+        {view.selected && (
+          <View style={{ marginTop: 10, flexDirection: 'row' }} wrap={false}>
+            <Text style={[s.label, { flex: 1 }]}>
+              Prepared by: {view.selected.createdBy.name}{view.selected.submittedAt ? ` (submitted ${formatDate(view.selected.submittedAt)})` : ''}
+            </Text>
+            <Text style={[s.label, { flex: 1 }]}>
+              Reviewed & approved by: {view.selected.reviewer?.name ?? '—'}{view.selected.approvedAt ? ` (${formatDate(view.selected.approvedAt)})` : ''}
+            </Text>
+            <Text style={[s.label, { flex: 1 }]}>
+              Assigning & reminders: {view.selected.owners.map((o) => o.name).join(', ') || '—'}
+            </Text>
+          </View>
+        )}
 
         <PdfFooter printedByName={preparedByName} formatNo={FORMAT_NO} versionNo={VERSION_NO} />
       </Page>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                  from '@/lib/auth'
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
   }
 
   const matrix = await getTrainingMatrix({
+    year: getSelectedYear(),
     archived,
     departmentId,
     unitId:    searchParams.get('unitId')    ?? undefined,

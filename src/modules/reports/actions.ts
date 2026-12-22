@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
+import { assignmentYearWhere, attemptYearWhere, yearBounds } from '@/lib/year-filter'
 import { logAuditEvent } from '@/modules/audit-trail'
 import type {
   TrainingMatrixRow,
@@ -10,7 +11,6 @@ import type {
   TopicCompletionReport,
   TrainingAttendanceRecord,
   TrainerListItem,
-  TrainingCalendarData,
   TrainingEvalObjectiveData,
   SopSelfReadoutData,
 } from './types'
@@ -42,6 +42,7 @@ export async function getTrainingMatrix(filters: {
   fromDate:        Date
   toDate:          Date
   archived?:       boolean   // true = deactivated users only (archival list)
+  year?:           number    // year-wise view (lib/year-filter)
 }): Promise<TrainingMatrixRow[]> {
   const persons = await prisma.person.findMany({
     where: {
@@ -80,6 +81,7 @@ export async function getTrainingMatrix(filters: {
       personId:  { in: personIds },
       trigger:   'SCHEDULE',
       createdAt: { gte: filters.fromDate, lte: filters.toDate },
+      ...(filters.year && { AND: [assignmentYearWhere(filters.year)] }),
     },
     select: {
       id:           true,
@@ -166,10 +168,11 @@ export async function getTrainingMatrix(filters: {
 // ─────────────────────────────────────────────────────────────────
 
 export async function getTrainingIndex(
-  personId: string
+  personId: string,
+  year?:    number   // year-wise view (lib/year-filter)
 ): Promise<TrainingIndexEntry[]> {
   const assignments = await prisma.trainingAssignment.findMany({
-    where:   { personId },
+    where:   { personId, ...(year && { AND: [assignmentYearWhere(year)] }) },
     select:  {
       id:           true,
       trigger:      true,
@@ -259,11 +262,13 @@ export async function getOverdueReport(filters?: {
   sectionId?:    string
   subordinateIds?: string[]
   archived?:     boolean   // true = deactivated users only (archival list)
+  year?:         number    // year-wise view (lib/year-filter)
 }): Promise<OverdueReportRow[]> {
   const now = new Date()
 
   const assignments = await prisma.trainingAssignment.findMany({
     where: {
+      ...(filters?.year && { AND: [assignmentYearWhere(filters.year)] }),
       status:  { in: ['OVERDUE', 'NOT_STARTED', 'IN_PROGRESS'] },
       dueDate: { lt: now },
       person:  {
@@ -412,8 +417,11 @@ export async function getQualificationStatusBoard(filters?: {
 // DASHBOARD STATS — per role
 // ─────────────────────────────────────────────────────────────────
 
-export async function getTrainingHeadStats() {
+export async function getTrainingHeadStats(year?: number) {
   const now = new Date()
+  // Year-wise view: that year's trainings (lib/year-filter)
+  const yw  = year ? assignmentYearWhere(year) : {}
+  const pastYear = !!year && year !== now.getFullYear()
 
   const [
     totalPersons,
@@ -432,24 +440,26 @@ export async function getTrainingHeadStats() {
     prisma.materialVersion.count({ where: { status: 'DRAFT' } }),
     prisma.trainingAssignment.count({
       where: {
+        AND: [yw],
         status:  { in: ['OVERDUE', 'NOT_STARTED', 'IN_PROGRESS'] },
         dueDate: { lt: now },
       },
     }),
+    // This month — or, for an earlier year, the whole year
     prisma.trainingAssignment.count({
       where: {
+        AND: [yw],
         status: 'COMPLETED',
-        completedAt: {
-          gte: new Date(now.getFullYear(), now.getMonth(), 1),
-          lte: now,
-        },
+        completedAt: pastYear
+          ? yearBounds(year!)
+          : { gte: new Date(now.getFullYear(), now.getMonth(), 1), lte: now },
       },
     }),
     prisma.qualificationRecord.count({ where: { status: 'APPROVED' } }),
     prisma.trainingAssignment.count({
-      where: { trigger: 'REFRESHER', status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
+      where: { AND: [yw], trigger: 'REFRESHER', status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
     }),
-    prisma.assessmentAttempt.count({ where: { outcome: 'NEEDS_RETRAINING' } }),
+    prisma.assessmentAttempt.count({ where: { outcome: 'NEEDS_RETRAINING', ...(year && attemptYearWhere(year)) } }),
   ])
 
   return {
@@ -520,7 +530,9 @@ export async function getMDStats() {
   }
 }
 
-export async function getReviewerStats() {
+export async function getReviewerStats(year?: number) {
+  const y  = year ?? new Date().getFullYear()
+  const yw = year ? assignmentYearWhere(year) : {}
   const [
     totalPersons,
     totalDepartments,
@@ -531,13 +543,13 @@ export async function getReviewerStats() {
   ] = await Promise.all([
     prisma.person.count({ where: { isActive: true } }),
     prisma.department.count({ where: { isActive: true } }),
-    prisma.trainingAssignment.count({ where: { status: 'OVERDUE' } }),
+    prisma.trainingAssignment.count({ where: { AND: [yw], status: 'OVERDUE' } }),
     prisma.qualificationRecord.count({ where: { status: 'APPROVED' } }),
     prisma.trainingTopic.count({ where: { isActive: true } }),
     prisma.trainingAssignment.count({
       where: {
         status:      'COMPLETED',
-        completedAt: { gte: new Date(new Date().getFullYear(), 0, 1) },
+        completedAt: yearBounds(y),
       },
     }),
   ])
@@ -571,9 +583,11 @@ export async function getTopicCompletionReport(
     departmentId?:   string
     unitId?:         string
     sectionId?:      string
+    year?:           number   // year-wise view (lib/year-filter)
   }
 ): Promise<TopicCompletionReport | null> {
   const assignmentsWhere: Record<string, unknown> = {}
+  if (filters?.year) assignmentsWhere.AND = [assignmentYearWhere(filters.year)]
   if (filters?.subordinateIds !== undefined) {
     assignmentsWhere.personId = { in: filters.subordinateIds }
   }
@@ -711,6 +725,7 @@ export async function getTrainingAttendanceRecord(filters: {
   // attendance record shows the trainees they themselves assigned.
   assignedById?:   string
   archived?:       boolean   // true = deactivated users only (archival list)
+  year?:           number    // year-wise view (lib/year-filter)
 }): Promise<TrainingAttendanceRecord> {
   const topic = await prisma.trainingTopic.findUnique({
     where:  { id: filters.topicId },
@@ -734,6 +749,7 @@ export async function getTrainingAttendanceRecord(filters: {
   const assignments = await prisma.trainingAssignment.findMany({
     where: {
       topicId:     filters.topicId,
+      ...(filters.year && { AND: [assignmentYearWhere(filters.year)] }),
       // Everyone the topic has been assigned to — not just those who have
       // completed it. Whether each person is done is shown by completedAt.
       ...dateWindow,
@@ -845,10 +861,12 @@ function splitSopReference(ref: string | null): { sopNo: string; revisionNo: str
 
 export async function getSopSelfReadoutList(filters?: {
   subordinateIds?: string[]
+  year?:           number   // year-wise view (lib/year-filter)
 }): Promise<SopSelfReadoutData> {
   const assignments = await prisma.trainingAssignment.findMany({
     where: {
       trigger: 'SOP_SELF_READOUT',
+      ...(filters?.year && { AND: [assignmentYearWhere(filters.year)] }),
       ...(filters?.subordinateIds !== undefined
         ? { personId: { in: filters.subordinateIds } }
         : {}),
@@ -882,283 +900,4 @@ export async function getSopSelfReadoutList(filters?: {
       }
     }),
   }
-}
-
-// ─────────────────────────────────────────────────────────────────
-// TRAINING CALENDAR — organisation-wide yearly plan (form QbD/QA/F/007-03)
-// ─────────────────────────────────────────────────────────────────
-
-// The whole organisation's calendar for one year. Rows are added explicitly
-// by a trainer — either picked from the Topics list (topicId set, title
-// follows the topic) or typed in free-form (topicId null). Each row carries
-// a 12-slot boolean array of which months are ticked for the requested year.
-// Each department + unit has its own calendar sheet.
-async function resolveCalendarScope(departmentId: string, unitId: string) {
-  const unit = await prisma.unit.findUnique({
-    where:  { id: unitId },
-    select: { id: true, name: true, departmentId: true, department: { select: { id: true, name: true } } },
-  })
-  if (!unit || unit.departmentId !== departmentId) {
-    throw new Error('Select a valid department and unit')
-  }
-  return { department: unit.department, unit: { id: unit.id, name: unit.name } }
-}
-
-export async function getTrainingCalendar(filters: {
-  year:         number
-  departmentId: string
-  unitId:       string
-}): Promise<TrainingCalendarData> {
-  const scope = await resolveCalendarScope(filters.departmentId, filters.unitId)
-  const rows = await prisma.trainingCalendarRow.findMany({
-    where:   { departmentId: filters.departmentId, unitId: filters.unitId },
-    orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
-    select: {
-      id:      true,
-      title:   true,
-      topicId: true,
-      topic:   { select: { name: true, isActive: true } },
-      marks: {
-        where:  { year: filters.year },
-        select: { month: true, completedAt: true, completedBy: { select: { name: true } } },
-      },
-    },
-  })
-
-  // Keep topic-backed titles in step with a topic that was renamed.
-  const stale = rows.filter((r) => r.topic && r.topic.name !== r.title)
-  await Promise.all(
-    stale.map((r) =>
-      prisma.trainingCalendarRow.update({ where: { id: r.id }, data: { title: r.topic!.name } })
-    )
-  )
-
-  // Hide rows whose linked topic has since been deactivated (the row and its
-  // ticks stay in the table, so they return if the topic is reactivated).
-  const visible = rows.filter((r) => !r.topicId || (r.topic?.isActive ?? false))
-  const titleOf = (r: (typeof visible)[number]) => r.topic?.name ?? r.title
-
-  // Topic-backed rows first (alphabetical), then free-form rows in add order.
-  const topicRows  = visible.filter((r) => r.topicId).sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
-  const manualRows = visible.filter((r) => !r.topicId)
-  const ordered    = [...topicRows, ...manualRows]
-
-  return {
-    year:       filters.year,
-    department: scope.department,
-    unit:       scope.unit,
-    rows: ordered.map((r) => {
-      const months      = Array.from({ length: 12 }, () => false)
-      const completions = Array.from({ length: 12 }, () => null as { at: Date; by: string } | null)
-      for (const m of r.marks) {
-        if (m.month < 1 || m.month > 12) continue
-        months[m.month - 1] = true
-        if (m.completedAt) completions[m.month - 1] = { at: m.completedAt, by: m.completedBy?.name ?? '—' }
-      }
-      return { id: r.id, title: titleOf(r), isTopic: r.topicId !== null, months, completions }
-    }),
-  }
-}
-
-// Every Active/Pending topic (isActive === true — INACTIVE excluded), with a
-// flag for whether it is already on this department + unit's calendar.
-// Powers the "Add topics" multi-select picker.
-export async function getAddableTopics(filters: {
-  departmentId: string
-  unitId:       string
-}): Promise<{
-  id:           string
-  name:         string
-  sopReference: string | null
-  alreadyAdded: boolean
-}[]> {
-  const [topics, existing] = await Promise.all([
-    prisma.trainingTopic.findMany({
-      where:   { isActive: true },
-      select:  { id: true, name: true, sopReference: true },
-      orderBy: { name: 'asc' },
-    }),
-    prisma.trainingCalendarRow.findMany({
-      where:  { topicId: { not: null }, departmentId: filters.departmentId, unitId: filters.unitId },
-      select: { topicId: true },
-    }),
-  ])
-  const added = new Set(existing.map((e) => e.topicId))
-  return topics.map((t) => ({ ...t, alreadyAdded: added.has(t.id) }))
-}
-
-// Bulk-add topic-backed rows to one department + unit calendar. Silently
-// skips ids that are inactive, unknown, or already on that calendar.
-// Returns how many rows were actually created.
-export async function addTrainingCalendarTopics(input: {
-  topicIds:     string[]
-  departmentId: string
-  unitId:       string
-  actorId?:     string
-}): Promise<{ added: number }> {
-  const ids = Array.from(new Set(input.topicIds ?? [])).filter(Boolean)
-  if (ids.length === 0) return { added: 0 }
-  await resolveCalendarScope(input.departmentId, input.unitId)
-
-  const valid = await prisma.trainingTopic.findMany({
-    where:  { id: { in: ids }, isActive: true },
-    select: { id: true, name: true },
-  })
-  if (valid.length === 0) return { added: 0 }
-
-  const res = await prisma.trainingCalendarRow.createMany({
-    data: valid.map((t) => ({
-      topicId:      t.id,
-      title:        t.name,
-      departmentId: input.departmentId,
-      unitId:       input.unitId,
-      createdById:  input.actorId ?? null,
-    })),
-    skipDuplicates: true, // unique per department + unit + topic
-  })
-  return { added: res.count }
-}
-
-export async function renameTrainingCalendarRow(input: {
-  rowId: string
-  title: string
-}): Promise<void> {
-  const title = input.title.trim()
-  if (!title) throw new Error('Training title is required')
-  const row = await prisma.trainingCalendarRow.findUnique({
-    where:  { id: input.rowId },
-    select: { topicId: true },
-  })
-  if (!row) throw new Error('Row not found')
-  if (row.topicId) throw new Error('This training comes from the Topics list — rename it there')
-  await prisma.trainingCalendarRow.update({
-    where: { id: input.rowId },
-    data:  { title },
-  })
-}
-
-// Removes any row — a picked topic or a free-form one — from the calendar,
-// along with its ticks for every year. A topic removed here can be added
-// back any time from the "Add topics" picker.
-export async function deleteTrainingCalendarRow(rowId: string): Promise<void> {
-  await prisma.trainingCalendarRow.delete({ where: { id: rowId } })
-}
-
-// Toggle one month cell on/off for a row in a year. Idempotent — setting a
-// cell that is already in the requested state is a no-op.
-export async function setTrainingCalendarMark(input: {
-  rowId:   string
-  year:    number
-  month:   number  // 1–12
-  checked: boolean
-  actorId: string
-}): Promise<void> {
-  if (input.month < 1 || input.month > 12) throw new Error('Month must be 1–12')
-
-  if (input.checked) {
-    await prisma.trainingCalendarMark.upsert({
-      where:  { rowId_year_month: { rowId: input.rowId, year: input.year, month: input.month } },
-      create: {
-        rowId:      input.rowId,
-        year:       input.year,
-        month:      input.month,
-        markedById: input.actorId,
-      },
-      update: { markedById: input.actorId },
-    })
-  } else {
-    const existing = await prisma.trainingCalendarMark.findUnique({
-      where:  { rowId_year_month: { rowId: input.rowId, year: input.year, month: input.month } },
-      select: { completedAt: true },
-    })
-    if (existing?.completedAt) {
-      throw new Error('This training is marked completed — undo the completion before removing the tick')
-    }
-    await prisma.trainingCalendarMark.deleteMany({
-      where: { rowId: input.rowId, year: input.year, month: input.month },
-    })
-  }
-}
-
-// Trainer confirms ("Yes, completed") that a planned month's training was
-// given — stops its reminders. `completed: false` undoes a mistaken click.
-export async function setTrainingCalendarCompletion(input: {
-  rowId:     string
-  year:      number
-  month:     number
-  completed: boolean
-  actorId:   string
-}): Promise<void> {
-  const mark = await prisma.trainingCalendarMark.findUnique({
-    where:  { rowId_year_month: { rowId: input.rowId, year: input.year, month: input.month } },
-    select: {
-      id: true, completedAt: true,
-      row: { select: { title: true, department: { select: { name: true } }, unit: { select: { name: true } } } },
-    },
-  })
-  if (!mark) throw new Error('This month is not planned on the calendar')
-  if (input.completed === !!mark.completedAt) return
-
-  await prisma.trainingCalendarMark.update({
-    where: { id: mark.id },
-    data:  input.completed
-      ? { completedAt: new Date(), completedById: input.actorId }
-      : { completedAt: null, completedById: null },
-  })
-
-  await logAuditEvent({
-    userId:        input.actorId,
-    action:        input.completed ? 'APPROVE' : 'UPDATE',
-    module:        'TRAINING_CALENDAR',
-    recordId:      mark.id,
-    recordType:    'TrainingCalendarMark',
-    beforeValue:   { completed: !!mark.completedAt },
-    afterValue:    {
-      completed:  input.completed,
-      training:   mark.row.title,
-      department: mark.row.department?.name,
-      unit:       mark.row.unit?.name,
-      month:      `${input.year}-${String(input.month).padStart(2, '0')}`,
-    },
-    justification: input.completed
-      ? `Planned training "${mark.row.title}" marked completed in the Training Calendar`
-      : `Completion of "${mark.row.title}" undone in the Training Calendar`,
-  })
-}
-
-// Copy the previous year's ticks of one department + unit calendar into the
-// selected year (completion is not copied). Existing ticks are kept; rows of
-// deactivated topics are skipped. Returns how many ticks were added.
-export async function importPreviousYearCalendar(input: {
-  departmentId: string
-  unitId:       string
-  year:         number
-  actorId:      string
-}): Promise<{ imported: number }> {
-  await resolveCalendarScope(input.departmentId, input.unitId)
-  const rows = await prisma.trainingCalendarRow.findMany({
-    where:  { departmentId: input.departmentId, unitId: input.unitId },
-    select: {
-      id: true, topicId: true, topic: { select: { isActive: true } },
-      marks: { where: { year: input.year - 1 }, select: { month: true } },
-    },
-  })
-  const data = rows
-    .filter((r) => !r.topicId || r.topic?.isActive)
-    .flatMap((r) => r.marks.map((m) => ({ rowId: r.id, year: input.year, month: m.month, markedById: input.actorId })))
-  if (data.length === 0) return { imported: 0 }
-
-  const res = await prisma.trainingCalendarMark.createMany({ data, skipDuplicates: true })
-
-  await logAuditEvent({
-    userId:        input.actorId,
-    action:        'CREATE',
-    module:        'TRAINING_CALENDAR',
-    recordId:      `${input.departmentId}:${input.unitId}`,
-    recordType:    'TrainingCalendar',
-    beforeValue:   null,
-    afterValue:    { importedFromYear: input.year - 1, intoYear: input.year, ticksAdded: res.count },
-    justification: `Imported the ${input.year - 1} training calendar schedule into ${input.year}`,
-  })
-  return { imported: res.count }
 }

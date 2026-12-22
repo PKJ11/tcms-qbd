@@ -8,6 +8,7 @@ import {
   unlockPersonAccount,
 } from '@/modules/personnel'
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
+import { ownerReplacementCheck, replaceOwner } from '@/modules/training-calendar/service'
 
 export async function GET(
   req: NextRequest,
@@ -41,7 +42,7 @@ export async function PATCH(
   }
 
   const body = await req.json()
-  const { justification, password, action, ...input } = body
+  const { justification, password, action, calendarReplacementId, ...input } = body
 
   if (!justification) {
     return NextResponse.json(
@@ -57,9 +58,42 @@ export async function PATCH(
   }
 
   try {
+    // One of the 2 QA Trainers named on an approved Training Calendar can't be
+    // deactivated, moved or lose the Trainer role until the Admin picks who
+    // takes over the reminders and assigning.
+    let calendarHandover: { replacementId: string | null } | null = null
+    if (action === 'deactivate' || action === undefined) {
+      const check = await ownerReplacementCheck(params.id, {
+        deactivate:   action === 'deactivate' || input.isActive === false,
+        unitId:       input.unitId || undefined,
+        departmentId: input.departmentId || undefined,
+        roles:        Array.isArray(input.roles) ? input.roles : undefined,
+      })
+      if (check.required) {
+        const replacementId = typeof calendarReplacementId === 'string' && calendarReplacementId ? calendarReplacementId : null
+        if (check.candidates.length > 0 && !check.candidates.some((c) => c.id === replacementId)) {
+          return NextResponse.json({
+            message: 'This user receives the Training Calendar reminders and assigns its trainings. Select who takes over.',
+            code:    'CALENDAR_OWNER_REPLACEMENT_REQUIRED',
+            owned:   check.owned,
+            candidates: check.candidates,
+          }, { status: 409 })
+        }
+        calendarHandover = { replacementId: check.candidates.length > 0 ? replacementId : null }
+      }
+    }
+    const handOver = async () => {
+      if (!calendarHandover) return
+      await replaceOwner({
+        personId: params.id, replacementId: calendarHandover.replacementId,
+        actorId: session.user.id, reason: justification,
+      })
+    }
+
     // Handle different actions
     if (action === 'deactivate') {
       await deactivatePerson(params.id, justification, session.user.id, password)
+      await handOver()
       return NextResponse.json({ message: 'Person deactivated successfully' })
     }
 
@@ -89,6 +123,7 @@ export async function PATCH(
       session.user.id,
       password
     )
+    await handOver()
     return NextResponse.json({ person })
 
   } catch (error) {

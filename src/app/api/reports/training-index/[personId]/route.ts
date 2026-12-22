@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                  from '@/lib/auth'
@@ -54,7 +55,7 @@ export async function GET(
 
   const { searchParams } = new URL(req.url)
   const format           = searchParams.get('format')
-  const entries          = await getTrainingIndex(params.personId)
+  const entries          = await getTrainingIndex(params.personId, getSelectedYear())
 
   if (format === 'csv') {
     const exportDenied = await requireExportJustification(req, session.user, { report: 'Training Index', format: 'EXCEL', recordId: params.personId })

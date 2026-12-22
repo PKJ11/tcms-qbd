@@ -3,6 +3,8 @@ import { redirect }   from 'next/navigation'
 import { personHasSubordinates } from '@/modules/assignments'
 import { AssignmentsTabs } from '@/components/assignments/AssignmentsTabs'
 import { PERMISSIONS, hasAnyRole, isViewer } from '@/lib/permissions'
+import { getSelectedYear } from '@/lib/year-filter'
+import { YearSelect, PastYearBanner } from '@/components/shared/YearSelect'
 
 export default async function AssignmentsPage() {
   const session = await getSession()
@@ -18,6 +20,7 @@ export default async function AssignmentsPage() {
 
   // Check REAL subordinates, not just role label
   const hasSubordinates = isOrgWide || await personHasSubordinates(session.user.id)
+  const year = getSelectedYear()
 
   return (
     <div className="min-h-screen p-6" style={{ background: '#f4f6f8' }}>
@@ -37,6 +40,8 @@ export default async function AssignmentsPage() {
               
             </p>
           </div>
+          <div className="flex items-center gap-3">
+          <YearSelect year={year} />
           {canAssign && (
             <a
               href="/assignments/new"
@@ -50,7 +55,10 @@ export default async function AssignmentsPage() {
               Assign training
             </a>
           )}
+          </div>
         </div>
+
+        <PastYearBanner year={year} />
 
         <AssignmentsTabs
           canMonitor={hasSubordinates}

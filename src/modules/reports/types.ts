@@ -135,29 +135,6 @@ export interface TrainerListItem {
   section:     string | null
 }
 
-// ── Training Calendar (physical form QbD/QA/F/007-03) ─────────────
-// One organisation-wide free-form list of training titles, each with a tick
-// against every month it is planned for in a given year.
-export interface TrainingCalendarRowDTO {
-  id:     string
-  title:  string
-  // True when the row mirrors a topic from the Topics list (auto-seeded for
-  // every Active/Pending topic) — such rows cannot be renamed or removed
-  // from the calendar. False for trainer-typed rows.
-  isTopic: boolean
-  // 12 booleans, index 0 = January … index 11 = December.
-  months: boolean[]
-  // Per month: set once a trainer confirmed the planned training was given
-  completions: ({ at: Date; by: string } | null)[]
-}
-
-export interface TrainingCalendarData {
-  year:       number
-  department: { id: string; name: string }
-  unit:       { id: string; name: string }
-  rows:       TrainingCalendarRowDTO[]
-}
-
 // ── Training Evaluation Sheet for Objective Questions (form QbD/QA/F/007-05) ──
 // A blank-answer evaluation sheet: the chosen topic's objective questions are
 // printed with their options, each preceded by a tick box for the trainee to

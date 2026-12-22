@@ -2,6 +2,7 @@ import { prisma }      from '@/lib/prisma'
 import { sendEmail }   from '@/lib/email'
 import type { SendNotificationInput, NotificationType } from './types'
 import { formatDate } from '@/lib/utils'
+import { notificationYearWhere } from '@/lib/year-filter'
 
 // ── Email templates per notification type ─────────────────────────
 
@@ -175,11 +176,14 @@ export async function sendBulkNotifications(
 
 export async function getNotifications(
   personId:  string,
-  onlyUnread: boolean = false
+  onlyUnread: boolean = false,
+  year?:     number   // year-wise view — by the date sent
 ) {
+  const inYear = year ? notificationYearWhere(year) : {}
   const where: Record<string, unknown> = {
     personId,
     channel:  'IN_APP',
+    ...inYear,
   }
   if (onlyUnread) where.isRead = false
 
@@ -190,7 +194,7 @@ export async function getNotifications(
       take:    50,
     }),
     prisma.notification.count({
-      where: { personId, channel: 'IN_APP', isRead: false },
+      where: { personId, channel: 'IN_APP', isRead: false, ...inYear },
     }),
   ])
 

@@ -17,8 +17,36 @@ export function MaterialPreview({ materialId, versionId, fullscreen = false }: P
   const [preview, setPreview] = useState<Preview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState<string | null>(null)
+  const [locked,  setLocked]  = useState(false)
+
+  // While this user has a test open on the material's topic (in any tab or
+  // browser) the material is locked: check every few seconds and whenever the
+  // window regains focus, and hide the content as soon as it is locked.
+  useEffect(() => {
+    let cancelled = false
+    async function check() {
+      try {
+        const res = await fetch(`/api/assessments/material-lock?materialId=${materialId}`, { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json()
+        if (!cancelled) setLocked(!!data.locked)
+      } catch { /* offline — keep the current state */ }
+    }
+    check()
+    const timer = setInterval(check, 5000)
+    const onFocus = () => { check() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [materialId])
 
   useEffect(() => {
+    if (locked) return
     let cancelled = false
     setLoading(true)
     setError(null)
@@ -27,7 +55,9 @@ export function MaterialPreview({ materialId, versionId, fullscreen = false }: P
       const res  = await fetch(`/api/content/${materialId}/versions/${versionId}/preview`)
       const data = await res.json()
       if (cancelled) return
-      if (!res.ok) {
+      if (res.status === 423) {
+        setLocked(true)
+      } else if (!res.ok) {
         setError(data.message ?? 'Could not load this material.')
       } else {
         setPreview(data)
@@ -36,7 +66,19 @@ export function MaterialPreview({ materialId, versionId, fullscreen = false }: P
     }
     load()
     return () => { cancelled = true }
-  }, [materialId, versionId])
+  }, [materialId, versionId, locked])
+
+  if (locked) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-2 text-sm text-center px-6 py-10" style={{ color: '#92400e' }}>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+        <p className="font-semibold">Material locked during your test</p>
+        <p className="text-gray-500">You have a test in progress for this training. The material unlocks once the test is submitted.</p>
+      </div>
+    )
+  }
 
   if (loading) {
     return (

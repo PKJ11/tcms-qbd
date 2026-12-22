@@ -178,13 +178,28 @@ export function useAssignmentTree(departments: DepartmentNode[]) {
     return promise
   }
 
+  // Opening a department opens all of its units too, so every unit and section
+  // is visible at once (people stay collapsed until a section is opened).
+  // Closing it closes its units again.
   function toggleExpandDept(deptId: string) {
+    const dept    = departments.find((d) => d.id === deptId)
+    const unitIds = (dept?.units ?? []).filter((u) => u.personCount > 0).map((u) => u.id)
+    const opening = !expandedDepts.has(deptId)
     setExpandedDepts((prev) => {
       const next = new Set(prev)
-      if (next.has(deptId)) next.delete(deptId)
-      else next.add(deptId)
+      if (opening) next.add(deptId)
+      else next.delete(deptId)
       return next
     })
+    setExpandedUnits((prev) => {
+      const next = new Set(prev)
+      for (const id of unitIds) {
+        if (opening) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+    if (opening) for (const id of unitIds) ensureUnitPersonsLoaded(id)
   }
 
   function toggleExpandUnit(unitId: string) {

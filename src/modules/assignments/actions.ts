@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma }        from '@/lib/prisma'
+import { assignmentYearWhere } from '@/lib/year-filter'
 import { logAuditEvent } from '@/modules/audit-trail'
 import { ASSIGNABLE_PERSON } from '@/lib/permissions'
 import { createAssignmentSchema } from './schema'
@@ -108,6 +109,7 @@ export async function getAssignments(filters?: {
   sectionId?:    string
   managerId?:    string   // ← filters to this manager's direct reports
   assignedById?: string   // ← filters to trainings a specific trainer assigned
+  year?:         number   // ← year-wise view (see lib/year-filter)
 }) {
   await refreshOverdueStatuses()
 
@@ -118,6 +120,7 @@ export async function getAssignments(filters?: {
   if (filters?.status)       where.status        = filters.status
   if (filters?.trigger)      where.trigger        = filters.trigger
   if (filters?.assignedById) where.assignedById   = filters.assignedById
+  if (filters?.year)         Object.assign(where, { AND: [assignmentYearWhere(filters.year)] })
 
   // Manager scope combines with department/unit/section — e.g. "my team, in dept X"
   if (filters?.managerId || filters?.departmentId || filters?.unitId || filters?.sectionId) {
@@ -138,11 +141,11 @@ export async function getAssignments(filters?: {
 
 // ── Get assignments for current user ──────────────────────────────
 
-export async function getMyAssignments(personId: string) {
+export async function getMyAssignments(personId: string, year?: number) {
   await refreshOverdueStatuses()
 
   return prisma.trainingAssignment.findMany({
-    where:  { personId },
+    where:  { personId, ...(year && { AND: [assignmentYearWhere(year)] }) },
     select: {
       ...ASSIGNMENT_SELECT,
       topic: {

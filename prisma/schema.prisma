@@ -186,12 +186,12 @@ model Department {
   updatedAt DateTime @updatedAt
 
   // Relations
-  units       Unit[]
-  persons     Person[]
-  techniques  Technique[]
-  topicScopes TopicScope[]
-  defaultTopicLists DefaultTopicList[]
-  trainingCalendarRows TrainingCalendarRow[]
+  units                 Unit[]
+  persons               Person[]
+  techniques            Technique[]
+  topicScopes           TopicScope[]
+  defaultTopicLists     DefaultTopicList[]
+  trainingCalendarItems TrainingCalendarItem[]
 
   @@map("departments")
 }
@@ -206,12 +206,11 @@ model Unit {
   updatedAt    DateTime @updatedAt
 
   // Relations
-  department  Department   @relation(fields: [departmentId], references: [id])
-  sections    Section[]
-  persons     Person[]
-  topicScopes TopicScope[]
+  department        Department         @relation(fields: [departmentId], references: [id])
+  sections          Section[]
+  persons           Person[]
+  topicScopes       TopicScope[]
   defaultTopicLists DefaultTopicList[]
-  trainingCalendarRows TrainingCalendarRow[]
 
   @@unique([departmentId, code])
   @@map("units")
@@ -227,9 +226,9 @@ model Section {
   updatedAt DateTime @updatedAt
 
   // Relations
-  unit        Unit         @relation(fields: [unitId], references: [id])
-  persons     Person[]
-  topicScopes TopicScope[]
+  unit              Unit               @relation(fields: [unitId], references: [id])
+  persons           Person[]
+  topicScopes       TopicScope[]
   defaultTopicLists DefaultTopicList[]
 
   @@unique([unitId, code])
@@ -313,52 +312,55 @@ model Person {
   updatedAt                 DateTime  @updatedAt
 
   // Relations
-  createdBy                   Person?               @relation("personCreator", fields: [createdById], references: [id])
-  personsCreated              Person[]              @relation("personCreator")
-  roles                       PersonRole[]
-  passwordHistory             PasswordHistory[]
-  department                  Department            @relation(fields: [departmentId], references: [id])
-  unit                        Unit                  @relation(fields: [unitId], references: [id])
-  section                     Section?              @relation(fields: [sectionId], references: [id])
-  manager                     Person?               @relation("manages", fields: [managerId], references: [id])
-  subordinates                Person[]              @relation("manages")
-  trainingAssignments         TrainingAssignment[]
-  assessmentAttempts          AssessmentAttempt[]
-  qualificationRecords        QualificationRecord[] @relation("qualifiedPerson")
-  supervisedQualifications    QualificationRecord[] @relation("supervisor")
-  initiatedQualifications     QualificationRecord[] @relation("initiator")
-  signatoryEntries            SignatoryEntry[]
-  assignedSignatories         SignatoryEntry[]      @relation("SignatoryAssignedTo")
-  signatoryAssignmentsMade    SignatoryEntry[]      @relation("SignatoryAssignedBy")
-  uploadedDocuments           ScannedDocument[]
-  removedDocuments            ScannedDocument[]     @relation("scannedDocRemover")
-  qualificationReturns        QualificationReturn[] @relation("qualReturnedBy")
-  qualificationReturnsResolved QualificationReturn[] @relation("qualReturnResolvedBy")
-  issuedCertificates          Certificate[]         @relation("issuer")
-  personCertificates          Certificate[]         @relation("certPerson")
-  notifications               Notification[]
-  auditLogs                   AuditLog[]
-  refresherRaisedBy           RefresherTrigger[]    @relation("raisedBy")
-  refresherPersons            RefresherTrigger[]    @relation("refresherPerson")
-  uploadedContent             MaterialVersion[]     @relation("contentUploader")
-  approvedContent             MaterialVersion[]     @relation("contentApprover")
-  questionBankVersionsCreated QuestionBankVersion[] @relation("questionBankVersionCreator")
-  createdTopics               TrainingTopic[]
-  createdAssignments          TrainingAssignment[]  @relation("assignedBy")
-  trainerCertificates         TrainerCertificate[]  @relation("trainerCertPerson")
-  issuedTrainerCertificates   TrainerCertificate[]  @relation("trainerCertIssuer")
-  revokedTrainerCertificates  TrainerCertificate[]  @relation("trainerCertRevoker")
-  validationRunsExecuted      ValidationRun[]       @relation("valRunExecutor")
-  validationRunsApproved      ValidationRun[]       @relation("valRunApprover")
-  testResultsExecuted         TestResult[]          @relation("testResultExecutor")
-  topicAccessGranted          TopicCollaborator[]   @relation("topicCollaboratorPerson")
-  topicAccessAddedBy          TopicCollaborator[]   @relation("topicCollaboratorAddedBy")
-  defaultTopicListsCreated          DefaultTopicList[]          @relation("defaultTopicListCreator")
-  topicFoldersCreated         TopicFolder[]         @relation("topicFolderCreator")
-  workDrafts                  WorkDraft[]
-  trainingCalendarRowsCreated TrainingCalendarRow[]  @relation("trainingCalendarRowCreator")
-  trainingCalendarMarks       TrainingCalendarMark[] @relation("trainingCalendarMarkMarker")
-  trainingCalendarCompletions TrainingCalendarMark[] @relation("trainingCalendarMarkCompleter")
+  createdBy                    Person?                 @relation("personCreator", fields: [createdById], references: [id])
+  personsCreated               Person[]                @relation("personCreator")
+  roles                        PersonRole[]
+  passwordHistory              PasswordHistory[]
+  department                   Department              @relation(fields: [departmentId], references: [id])
+  unit                         Unit                    @relation(fields: [unitId], references: [id])
+  section                      Section?                @relation(fields: [sectionId], references: [id])
+  manager                      Person?                 @relation("manages", fields: [managerId], references: [id])
+  subordinates                 Person[]                @relation("manages")
+  trainingAssignments          TrainingAssignment[]
+  assessmentAttempts           AssessmentAttempt[]
+  qualificationRecords         QualificationRecord[]   @relation("qualifiedPerson")
+  supervisedQualifications     QualificationRecord[]   @relation("supervisor")
+  initiatedQualifications      QualificationRecord[]   @relation("initiator")
+  signatoryEntries             SignatoryEntry[]
+  assignedSignatories          SignatoryEntry[]        @relation("SignatoryAssignedTo")
+  signatoryAssignmentsMade     SignatoryEntry[]        @relation("SignatoryAssignedBy")
+  uploadedDocuments            ScannedDocument[]
+  removedDocuments             ScannedDocument[]       @relation("scannedDocRemover")
+  qualificationReturns         QualificationReturn[]   @relation("qualReturnedBy")
+  qualificationReturnsResolved QualificationReturn[]   @relation("qualReturnResolvedBy")
+  issuedCertificates           Certificate[]           @relation("issuer")
+  personCertificates           Certificate[]           @relation("certPerson")
+  notifications                Notification[]
+  auditLogs                    AuditLog[]
+  refresherRaisedBy            RefresherTrigger[]      @relation("raisedBy")
+  refresherPersons             RefresherTrigger[]      @relation("refresherPerson")
+  uploadedContent              MaterialVersion[]       @relation("contentUploader")
+  approvedContent              MaterialVersion[]       @relation("contentApprover")
+  questionBankVersionsCreated  QuestionBankVersion[]   @relation("questionBankVersionCreator")
+  createdTopics                TrainingTopic[]
+  createdAssignments           TrainingAssignment[]    @relation("assignedBy")
+  trainerCertificates          TrainerCertificate[]    @relation("trainerCertPerson")
+  issuedTrainerCertificates    TrainerCertificate[]    @relation("trainerCertIssuer")
+  revokedTrainerCertificates   TrainerCertificate[]    @relation("trainerCertRevoker")
+  validationRunsExecuted       ValidationRun[]         @relation("valRunExecutor")
+  validationRunsApproved       ValidationRun[]         @relation("valRunApprover")
+  testResultsExecuted          TestResult[]            @relation("testResultExecutor")
+  topicAccessGranted           TopicCollaborator[]     @relation("topicCollaboratorPerson")
+  topicAccessAddedBy           TopicCollaborator[]     @relation("topicCollaboratorAddedBy")
+  defaultTopicListsCreated     DefaultTopicList[]      @relation("defaultTopicListCreator")
+  topicFoldersCreated          TopicFolder[]           @relation("topicFolderCreator")
+  workDrafts                   WorkDraft[]
+  trainingCalendarsCreated     TrainingCalendar[]      @relation("trainingCalendarCreator")
+  trainingCalendarsReviewed    TrainingCalendar[]      @relation("trainingCalendarReviewer")
+  trainingCalendarOwnerships   TrainingCalendarOwner[] @relation("trainingCalendarOwner")
+  trainingCalendarOwnersSet    TrainingCalendarOwner[] @relation("trainingCalendarOwnerSetBy")
+  trainingCalendarSlotsDone    TrainingCalendarSlot[]  @relation("trainingCalendarSlotCompleter")
+  assessmentSessions           AssessmentSession[]
 
   @@map("persons")
 }
@@ -381,16 +383,17 @@ model TrainingTopic {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  createdBy    Person               @relation(fields: [createdById], references: [id])
-  topicScopes  TopicScope[]
-  materials    TrainingMaterial[]
-  questionBank QuestionBank?
-  assignments  TrainingAssignment[]
-  refreshers   RefresherTrigger[]
-  collaborators TopicCollaborator[]
-  defaultTopicItems   DefaultTopicItem[]
-  calendarRows TrainingCalendarRow[]
-  folderItems  TopicFolderItem[]
+  createdBy         Person                 @relation(fields: [createdById], references: [id])
+  topicScopes       TopicScope[]
+  materials         TrainingMaterial[]
+  questionBank      QuestionBank?
+  assignments       TrainingAssignment[]
+  refreshers        RefresherTrigger[]
+  collaborators     TopicCollaborator[]
+  defaultTopicItems DefaultTopicItem[]
+  calendarItems     TrainingCalendarItem[]
+  calendarSlots     TrainingCalendarSlot[]
+  folderItems       TopicFolderItem[]
 
   @@map("training_topics")
 }
@@ -488,10 +491,10 @@ model DefaultTopicList {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  department Department       @relation(fields: [departmentId], references: [id])
-  unit       Unit?            @relation(fields: [unitId], references: [id])
-  section    Section?         @relation(fields: [sectionId], references: [id])
-  createdBy  Person           @relation("defaultTopicListCreator", fields: [createdById], references: [id])
+  department Department         @relation(fields: [departmentId], references: [id])
+  unit       Unit?              @relation(fields: [unitId], references: [id])
+  section    Section?           @relation(fields: [sectionId], references: [id])
+  createdBy  Person             @relation("defaultTopicListCreator", fields: [createdById], references: [id])
   items      DefaultTopicItem[]
 
   @@map("default_topic_lists")
@@ -499,72 +502,120 @@ model DefaultTopicList {
 
 model DefaultTopicItem {
   id        String   @id @default(cuid())
-  listId   String
+  listId    String
   topicId   String
   position  Int      @default(0)
   createdAt DateTime @default(now())
 
-  list DefaultTopicList    @relation(fields: [listId], references: [id], onDelete: Cascade)
-  topic TrainingTopic @relation(fields: [topicId], references: [id])
+  list  DefaultTopicList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  topic TrainingTopic    @relation(fields: [topicId], references: [id])
 
   @@unique([listId, topicId])
   @@map("default_topic_items")
 }
 
 // ─────────────────────────────────────────────
-// TRAINING CALENDAR — organisation-wide yearly plan
+// TRAINING CALENDAR — unit-wise yearly plan (form QbD/QA/F/007-03)
 // ─────────────────────────────────────────────
-// A trainer-maintained planning sheet (physical form QbD/QA/F/007-03): one
-// org-wide free-form list of training titles, and a tick against each month
-// a training is planned to be given in a given year. Not scoped by
-// department. Rows persist across years; the marks are per (row, year).
-model TrainingCalendarRow {
-  id           String   @id @default(cuid())
-  // Set when the row mirrors a topic from the Topics list (auto-seeded for
-  // every Active/Pending topic). Null for extra rows a trainer typed in by
-  // hand. Topic-backed rows cannot be renamed or deleted from the calendar
-  // — they follow the topic.
-  topicId      String?
-  title        String
-  // Each department + unit keeps its own calendar sheet
-  departmentId String?
-  unitId       String?
-  orderIndex   Int      @default(0)
-  createdById  String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// A QA Trainer of a unit prepares the unit's calendar for a year (covering all
+// of that unit's departments), picks a QA Trainer as reviewer, and the
+// reviewer corrects it or returns it with comments, then approves it and
+// names the 2 QA Trainers of the unit who receive the reminders and assign
+// the scheduled trainings. Every approval is a new version (1.0, 2.0 …); an
+// approved version is locked — a change means a new revision.
+// A "unit" here is a unit code (U1, U2 …) across all departments.
 
-  topic      TrainingTopic?         @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  department Department?            @relation(fields: [departmentId], references: [id])
-  unit       Unit?                  @relation(fields: [unitId], references: [id])
-  createdBy  Person?                @relation("trainingCalendarRowCreator", fields: [createdById], references: [id])
-  marks      TrainingCalendarMark[]
-
-  // A topic appears once per department + unit calendar
-  @@unique([departmentId, unitId, topicId])
-  @@index([departmentId, unitId])
-  @@map("training_calendar_rows")
+enum TrainingCalendarStatus {
+  DRAFT // being prepared by the creator
+  IN_REVIEW // with the reviewer
+  RETURNED // sent back to the creator with comments
+  APPROVED // the version in force
+  SUPERSEDED // an earlier approved version
 }
 
-model TrainingCalendarMark {
+model TrainingCalendar {
+  id            String                 @id @default(cuid())
+  unitCode      String
+  year          Int
+  versionNo     Int
+  status        TrainingCalendarStatus @default(DRAFT)
+  createdById   String
+  reviewerId    String?
+  submittedAt   DateTime?
+  returnComment String?
+  returnedAt    DateTime?
+  approvedAt    DateTime?
+  supersededAt  DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  createdBy Person                  @relation("trainingCalendarCreator", fields: [createdById], references: [id])
+  reviewer  Person?                 @relation("trainingCalendarReviewer", fields: [reviewerId], references: [id])
+  items     TrainingCalendarItem[]
+  owners    TrainingCalendarOwner[]
+
+  @@unique([unitCode, year, versionNo])
+  @@index([unitCode, year, status])
+  @@map("training_calendars")
+}
+
+// One training on a calendar version: a topic, for one department of the
+// unit or for all of them (departmentId null), and the months it is planned.
+model TrainingCalendarItem {
+  id           String  @id @default(cuid())
+  calendarId   String
+  topicId      String
+  departmentId String?
+  months       Int[] // 1–12
+  orderIndex   Int     @default(0)
+
+  calendar   TrainingCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  topic      TrainingTopic    @relation(fields: [topicId], references: [id])
+  department Department?      @relation(fields: [departmentId], references: [id])
+
+  @@index([calendarId])
+  @@map("training_calendar_items")
+}
+
+// The QA Trainers of the unit who get the reminders and assign the scheduled
+// trainings for an approved calendar version.
+model TrainingCalendarOwner {
   id         String   @id @default(cuid())
-  rowId      String
-  year       Int
-  month      Int // 1–12
-  markedById String
-  createdAt  DateTime @default(now())
-  // Trainer confirms the planned training was given ("Yes, completed")
-  completedAt   DateTime?
-  completedById String?
-  // Last reminder slot sent (e.g. "2026-02-27-AM") — one reminder per slot
+  calendarId String
+  personId   String
+  setById    String
+  setAt      DateTime @default(now())
+
+  calendar TrainingCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  person   Person           @relation("trainingCalendarOwner", fields: [personId], references: [id])
+  setBy    Person           @relation("trainingCalendarOwnerSetBy", fields: [setById], references: [id])
+
+  @@unique([calendarId, personId])
+  @@map("training_calendar_owners")
+}
+
+// One scheduled month of a training in a unit's calendar for a year. Kept
+// across versions, so completion, reminders and the assignments made from it
+// carry over when a new version is approved.
+model TrainingCalendarSlot {
+  id               String    @id @default(cuid())
+  unitCode         String
+  year             Int
+  month            Int // 1–12
+  topicId          String
+  departmentKey    String // a department id, or "ALL"
+  completedAt      DateTime?
+  completedById    String?
+  // Last reminder slot sent (e.g. "2027-02-27-AM") — one reminder per slot
   lastReminderSlot String?
+  createdAt        DateTime  @default(now())
 
-  row         TrainingCalendarRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
-  markedBy    Person              @relation("trainingCalendarMarkMarker", fields: [markedById], references: [id])
-  completedBy Person?             @relation("trainingCalendarMarkCompleter", fields: [completedById], references: [id])
+  topic       TrainingTopic        @relation(fields: [topicId], references: [id])
+  completedBy Person?              @relation("trainingCalendarSlotCompleter", fields: [completedById], references: [id])
+  assignments TrainingAssignment[]
 
-  @@unique([rowId, year, month])
-  @@map("training_calendar_marks")
+  @@unique([unitCode, year, month, topicId, departmentKey])
+  @@map("training_calendar_slots")
 }
 
 model TrainingMaterial {
@@ -659,7 +710,12 @@ model TrainingAssignment {
   attempts              AssessmentAttempt[]
   materialConfirmations AssignmentMaterialConfirmation[]
   materialVersions      AssignmentMaterialVersion[]
+  assessmentSessions    AssessmentSession[]
+  // Set when the assignment was made from a Training Calendar scheduled month
+  calendarSlotId        String?
+  calendarSlot          TrainingCalendarSlot?            @relation(fields: [calendarSlotId], references: [id])
 
+  @@index([calendarSlotId])
   @@map("training_assignments")
 }
 
@@ -702,7 +758,7 @@ model AssignmentMaterialVersion {
 model QuestionBank {
   id                  String         @id @default(cuid())
   topicId             String         @unique
-  passingPercentage   Float          @default(80)
+  passingPercentage   Float          @default(100)
   questionsPerAttempt Int            @default(10)
   maxAttempts         Int            @default(3)
   isActive            Boolean        @default(true)
@@ -711,9 +767,9 @@ model QuestionBank {
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
-  topic          TrainingTopic              @relation(fields: [topicId], references: [id])
-  currentVersion QuestionBankVersion?       @relation("currentVersion", fields: [currentVersionId], references: [id])
-  versions       QuestionBankVersion[]      @relation("bankVersions")
+  topic          TrainingTopic           @relation(fields: [topicId], references: [id])
+  currentVersion QuestionBankVersion?    @relation("currentVersion", fields: [currentVersionId], references: [id])
+  versions       QuestionBankVersion[]   @relation("bankVersions")
   workingSet     QuestionBankWorkingSet?
   attempts       AssessmentAttempt[]
 
@@ -821,6 +877,30 @@ model AssessmentAttempt {
   @@map("assessment_attempts")
 }
 
+// A test that has been started and not yet submitted. While it is open the
+// trainee's own training material for that topic is locked (any tab, any
+// browser) so the answers can't be looked up. A test that is left, closed or
+// runs past expiresAt is recorded as a failed attempt.
+model AssessmentSession {
+  id           String    @id @default(cuid())
+  assignmentId String
+  personId     String
+  topicId      String
+  attemptNo    Int
+  startedAt    DateTime  @default(now())
+  expiresAt    DateTime
+  endedAt      DateTime?
+  // SUBMITTED | ABANDONED | EXPIRED
+  endReason    String?
+
+  assignment TrainingAssignment @relation(fields: [assignmentId], references: [id])
+  person     Person             @relation(fields: [personId], references: [id])
+
+  @@index([personId, endedAt])
+  @@index([assignmentId, endedAt])
+  @@map("assessment_sessions")
+}
+
 // ─────────────────────────────────────────────
 // REFRESHER TRAINING
 // ─────────────────────────────────────────────
@@ -870,17 +950,17 @@ model QualificationRecord {
   type              QualificationType @default(ANALYST)
   personId          String
   techniqueId       String? // null for REVIEWER qualifications
-  status            QualStatus   @default(INITIATED)
+  status            QualStatus        @default(INITIATED)
   outcome           QualOutcome?
   performedOn       DateTime?
   supervisorId      String?
   initiatedById     String
-  initiatedAt       DateTime     @default(now())
+  initiatedAt       DateTime          @default(now())
   approvedAt        DateTime?
   expiryDate        DateTime?
   requalificationOf String?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   person           Person                @relation("qualifiedPerson", fields: [personId], references: [id])
   technique        Technique?            @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
@@ -921,14 +1001,14 @@ model SignatoryEntry {
 }
 
 model ScannedDocument {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   qualificationId String
   fileUrl         String
   fileName        String
   fileType        String
   description     String
   uploadedById    String
-  uploadedAt      DateTime @default(now())
+  uploadedAt      DateTime  @default(now())
   // Removed from the active evidence (soft delete) — kept for history/audit
   removedAt       DateTime?
   removedById     String?

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { filledOptions } from '@/modules/assessment/schema'
 
 interface Question {
@@ -37,7 +37,42 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
   const [startedAt,  setStartedAt]  = useState<string>('')
   const [submitting, setSubmitting] = useState(false)
   const [result,     setResult]     = useState<Result | null>(null)
-  const [passMark,   setPassMark]   = useState(70)
+  const [passMark,   setPassMark]   = useState(100)
+  const [expiresAt,  setExpiresAt]  = useState<number | null>(null)
+  const [now,        setNow]        = useState(() => Date.now())
+
+  // True while a started test has not been submitted. Leaving the page then —
+  // closing the tab, reloading, or navigating elsewhere in the app — records
+  // the attempt as failed on the server (and unlocks the material).
+  const activeRef        = useRef(false)
+  const answersRef       = useRef<Record<string, string>>({})
+  const pendingAbandon   = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const autoSubmitted    = useRef(false)
+  answersRef.current = answers
+
+  function sendAbandon() {
+    if (!activeRef.current) return
+    activeRef.current = false
+    const body = JSON.stringify({ assignmentId })
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      navigator.sendBeacon('/api/assessments/attempt/abandon', body)
+    } else {
+      fetch('/api/assessments/attempt/abandon', { method: 'POST', body, keepalive: true }).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    // A real unmount (leaving the page inside the app) abandons the test. The
+    // short delay lets React's development double-mount cancel it.
+    if (pendingAbandon.current) clearTimeout(pendingAbandon.current)
+    const onPageHide = () => sendAbandon()
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      pendingAbandon.current = setTimeout(sendAbandon, 300)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignmentId])
 
   useEffect(() => {
     async function start() {
@@ -59,14 +94,33 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
       setQuestions(data.questions)
       setPassMark(data.bank.passingPercentage)
       setStartedAt(new Date().toISOString())
+      setExpiresAt(data.expiresAt ? new Date(data.expiresAt).getTime() : null)
+      activeRef.current = true
       setLoading(false)
     }
     start()
   }, [bankId, assignmentId])
 
-  // Warn before a refresh, tab close or navigation away would throw away
-  // answers that haven't been submitted yet.
-  const hasUnsavedAnswers = Object.keys(answers).length > 0 && !result
+  // Countdown to the server-side time limit
+  useEffect(() => {
+    if (!expiresAt || result) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [expiresAt, result])
+  const secondsLeft = expiresAt ? Math.max(0, Math.floor((expiresAt - now) / 1000)) : null
+
+  // Submit whatever has been answered just before time runs out
+  useEffect(() => {
+    if (secondsLeft === null || secondsLeft > 5 || autoSubmitted.current || result || submitting) return
+    if (!activeRef.current) return
+    autoSubmitted.current = true
+    handleSubmit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secondsLeft])
+
+  // Warn before a refresh, tab close or navigation away — leaving now counts
+  // as a failed attempt.
+  const hasUnsavedAnswers = questions.length > 0 && !result && !error
   useEffect(() => {
     if (!hasUnsavedAnswers) return
     function warn(e: BeforeUnloadEvent) {
@@ -86,10 +140,12 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
     const res  = await fetch('/api/assessments/attempt/submit', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ assignmentId, bankId, answers, startedAt }),
+      body:    JSON.stringify({ assignmentId, bankId, answers: answersRef.current, startedAt }),
     })
     const data = await res.json()
     setSubmitting(false)
+    // Submitted (or the server has already closed it) — nothing to abandon
+    activeRef.current = false
 
     if (!res.ok) {
       setError(data.message ?? 'Submission failed')
@@ -209,8 +265,26 @@ export function AssessmentPlayer({ assignmentId, bankId, topicName, onDone }: Pr
   // ── Question player ────────────────────────────────────────────
   const q = questions[current]
 
+  const mm = secondsLeft !== null ? Math.floor(secondsLeft / 60) : 0
+  const ss = secondsLeft !== null ? secondsLeft % 60 : 0
+
   return (
     <div className="max-w-2xl mx-auto">
+      <div
+        className="flex items-start gap-3 text-xs px-4 py-3 rounded-lg mb-4"
+        style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}
+      >
+        <span className="flex-1">
+          Stay on this page until you submit. Leaving or closing it counts as a failed attempt.
+          The training material for this topic is locked until the test is submitted.
+        </span>
+        {secondsLeft !== null && (
+          <span className="font-semibold whitespace-nowrap" style={{ color: secondsLeft < 120 ? '#dc2626' : '#92400e' }}>
+            Time left {mm}:{String(ss).padStart(2, '0')}
+          </span>
+        )}
+      </div>
+
       {/* Progress */}
       <div className="flex items-center justify-between mb-4">
         <span className="text-sm font-medium text-gray-700">{topicName}</span>

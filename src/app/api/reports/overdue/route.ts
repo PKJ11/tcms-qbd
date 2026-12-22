@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse }   from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                  from '@/lib/auth'
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
   const subordinateIds   = await resolveScopeFilter(session.user, searchParams.get('scope'))
 
   const rows = await getOverdueReport({
+    year: getSelectedYear(),
     archived,
     departmentId: searchParams.get('departmentId') ?? undefined,
     unitId:       searchParams.get('unitId')       ?? undefined,

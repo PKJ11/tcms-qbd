@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession } from '@/lib/auth'
@@ -38,8 +39,8 @@ export async function GET(req: NextRequest) {
   // topic to, regardless of reporting hierarchy — distinct from the
   // all/team/reportees person-scoped views resolved below.
   const report = scope === 'mine'
-    ? await getTopicCompletionReport(topicId, { assignedById: session.user.id, ...orgFilters })
-    : await getTopicCompletionReport(topicId, { subordinateIds: await resolveScopeFilter(session.user, scope), ...orgFilters })
+    ? await getTopicCompletionReport(topicId, { assignedById: session.user.id, ...orgFilters, year: getSelectedYear() })
+    : await getTopicCompletionReport(topicId, { subordinateIds: await resolveScopeFilter(session.user, scope), ...orgFilters, year: getSelectedYear() })
 
   if (!report) {
     return NextResponse.json({ message: 'Topic not found' }, { status: 404 })

@@ -4,6 +4,7 @@ import {
   getNotifications,
   markAllNotificationsRead,
 } from '@/modules/notifications'
+import { getSelectedYear } from '@/lib/year-filter'
 
 export async function GET(req: NextRequest) {
   const session = await getSession()
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const onlyUnread = searchParams.get('unread') === 'true'
 
-  const result = await getNotifications(session.user.id, onlyUnread)
+  const result = await getNotifications(session.user.id, onlyUnread, getSelectedYear())
   return NextResponse.json(result)
 }
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { JustificationModal } from '@/components/JustificationModal'
 import { TransferTrainingModal } from '@/components/personnel/TransferTrainingModal'
+import { CalendarHandoverModal, checkCalendarHandover, type HandoverInfo } from '@/components/personnel/CalendarHandoverModal'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/permissions'
 import type { AppRole } from '@/lib/types'
 import { isManagerOptional, MANAGER_REQUIRED_MESSAGE } from '@/modules/personnel/schema'
@@ -15,6 +16,7 @@ interface Manager    { id: string; name: string; designation: string }
 
 interface Person {
   id:           string
+  name:         string
   roles:        AppRole[]
   designation:  string
   email:        string
@@ -68,6 +70,9 @@ export function EditPersonForm({ person, departments }: Props) {
   const [transferModalOpen, setTransferModalOpen] = useState(false)
   const [pendingTopicIds,   setPendingTopicIds]   = useState<string[]>([])
   const [pendingDueDate,    setPendingDueDate]    = useState('')
+  // Training Calendar owner hand-over (when this change ends their owner role)
+  const [handover,          setHandover]          = useState<HandoverInfo | null>(null)
+  const [replacementId,     setReplacementId]     = useState<string | null | undefined>(undefined)
 
   // Initialise unit/section pickers from the person's current department/unit
   useEffect(() => {
@@ -146,7 +151,7 @@ export function EditPersonForm({ person, departments }: Props) {
   // Reporting manager is compulsory unless the person has Viewer access
   const managerOptional = employeeType !== 'GUEST' && isManagerOptional(roles)
 
-  function handleSubmitClick(e: React.FormEvent) {
+  async function handleSubmitClick(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setSuccess(null)
@@ -168,6 +173,24 @@ export function EditPersonForm({ person, departments }: Props) {
       return
     }
 
+    // Named on an approved Training Calendar and this change ends that? The
+    // Admin first picks who takes over.
+    setReplacementId(undefined)
+    const info = await checkCalendarHandover(person.id, { departmentId, unitId, roles: buildFinalRoles() })
+    if (info) {
+      setHandover(info)
+      return
+    }
+    continueAfterHandover()
+  }
+
+  function buildFinalRoles(): AppRole[] {
+    return employeeType === 'GUEST'        ? ['GUEST_TRAINER'] :
+           employeeType === 'CONTRACTUAL'  ? ['CONTRACTUAL_EMPLOYEE', ...roles] :
+           roles
+  }
+
+  function continueAfterHandover() {
     const orgChanged =
       departmentId !== person.departmentId ||
       unitId       !== person.unitId ||
@@ -210,6 +233,7 @@ export function EditPersonForm({ person, departments }: Props) {
         unitId,
         sectionId:    sectionId || undefined,
         managerId:    managerId || null,
+        ...(replacementId !== undefined && { calendarReplacementId: replacementId }),
         justification,
         password,
       }),
@@ -519,6 +543,15 @@ export function EditPersonForm({ person, departments }: Props) {
         onContinue={handleTransferContinue}
         onCancel={() => setTransferModalOpen(false)}
       />
+
+      {handover && (
+        <CalendarHandoverModal
+          personName={person.name}
+          info={handover}
+          onCancel={() => setHandover(null)}
+          onConfirm={(id) => { setReplacementId(id); setHandover(null); continueAfterHandover() }}
+        />
+      )}
 
       <JustificationModal
         isOpen={modalOpen}

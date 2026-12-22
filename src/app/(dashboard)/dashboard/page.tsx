@@ -10,6 +10,8 @@ import {
 import { PERMISSIONS, hasAnyRole } from '@/lib/permissions'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { getRespectiveTrainerIds } from '@/lib/flagged-persons'
+import { getSelectedYear, assignmentYearWhere, notificationYearWhere, currentYear } from '@/lib/year-filter'
+import { YearSelect, PastYearBanner } from '@/components/shared/YearSelect'
 
 // ── Stat card ─────────────────────────────────────────────────────
 
@@ -69,8 +71,8 @@ function QuickLink({
 
 // ── Dashboard content per role ────────────────────────────────────
 
-async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports }: { userId: string; canViewPersonnel: boolean; canViewReports: boolean }) {
-  const stats = await getTrainingHeadStats()
+async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports, year }: { userId: string; canViewPersonnel: boolean; canViewReports: boolean; year: number }) {
+  const stats = await getTrainingHeadStats(year)
 
   const recentActivity = await prisma.auditLog.findMany({
     orderBy: { createdAt: 'desc' },
@@ -80,6 +82,7 @@ async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports 
 
   const upcomingDue = await prisma.trainingAssignment.findMany({
     where: {
+      AND:     [assignmentYearWhere(year)],
       status:  { in: ['NOT_STARTED', 'IN_PROGRESS'] },
       dueDate: {
         gte: new Date(),
@@ -105,7 +108,7 @@ async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports 
         <StatCard label="Overdue trainings"   value={stats.overdueAssignments} color="#dc2626" href={canViewReports ? '/reports' : undefined} />
         <StatCard label="Pending approvals"   value={stats.pendingApprovals}   color="#854d0e" href="/content"         />
         <StatCard label="Active quals"        value={stats.activeQualifications} color="#c2410c" href="/qualifications"  />
-        <StatCard label="Completed (month)"   value={stats.completedThisMonth} color="#166534"                        />
+        <StatCard label={year === currentYear() ? 'Completed (month)' : `Completed (${year})`} value={stats.completedThisMonth} color="#166534" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -199,9 +202,10 @@ async function TrainingHeadDashboard({ userId, canViewPersonnel, canViewReports 
 
 // Everyone can be assigned training and attend it, regardless of role —
 // so this section always renders, on top of any role-specific dashboard below.
-async function MyTrainingSection({ userId }: { userId: string }) {
+async function MyTrainingSection({ userId, year }: { userId: string; year: number }) {
+  const yw = assignmentYearWhere(year)
   const assignments = await prisma.trainingAssignment.findMany({
-    where:   { personId: userId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+    where:   { personId: userId, AND: [yw], status: { notIn: ['COMPLETED', 'CANCELLED'] } },
     select:  { id: true, status: true, dueDate: true, topic: { select: { name: true } } },
     orderBy: { dueDate: 'asc' },
     take:    5,
@@ -211,9 +215,9 @@ async function MyTrainingSection({ userId }: { userId: string }) {
   // next 5). Pending = still to do (Not started / In progress); Under review
   // (failed, awaiting the trainer) is not pending for the trainee.
   const [pending, overdue, completed] = await Promise.all([
-    prisma.trainingAssignment.count({ where: { personId: userId, status: { in: ['NOT_STARTED', 'IN_PROGRESS'] } } }),
-    prisma.trainingAssignment.count({ where: { personId: userId, status: 'OVERDUE' } }),
-    prisma.trainingAssignment.count({ where: { personId: userId, status: 'COMPLETED' } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, AND: [yw], status: { in: ['NOT_STARTED', 'IN_PROGRESS'] } } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, AND: [yw], status: 'OVERDUE' } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, AND: [yw], status: 'COMPLETED' } }),
   ])
 
   return (
@@ -278,8 +282,8 @@ async function MyTrainingSection({ userId }: { userId: string }) {
   )
 }
 
-async function ReviewerDashboard() {
-  const stats = await getReviewerStats()
+async function ReviewerDashboard({ year }: { year: number }) {
+  const stats = await getReviewerStats(year)
 
   const departments = await prisma.department.findMany({
     where:   { isActive: true },
@@ -300,7 +304,7 @@ async function ReviewerDashboard() {
         <StatCard label="Active topics"      value={stats.activeTopics}       color="#2d6a4f" />
         <StatCard label="Active quals"       value={stats.approvedQuals}      color="#166534" />
         <StatCard label="Overdue trainings"  value={stats.overdueAssignments} color="#dc2626" />
-        <StatCard label="Completed (year)"   value={stats.completedThisYear}  color="#854d0e" />
+        <StatCard label={`Completed (${year})`} value={stats.completedThisYear}  color="#854d0e" />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -326,16 +330,17 @@ async function ReviewerDashboard() {
 
 // ── My pending actions — what needs doing now, first on every dashboard ──
 
-async function PendingActions({ userId, isTrainer }: { userId: string; isTrainer: boolean }) {
+async function PendingActions({ userId, isTrainer, year }: { userId: string; isTrainer: boolean; year: number }) {
+  const yw = assignmentYearWhere(year)
   const [trainings, overdue, signoffs, unread, flagged] = await Promise.all([
     prisma.trainingAssignment.count({
-      where: { personId: userId, status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
+      where: { personId: userId, AND: [yw], status: { in: ['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE'] } },
     }),
-    prisma.trainingAssignment.count({ where: { personId: userId, status: 'OVERDUE' } }),
+    prisma.trainingAssignment.count({ where: { personId: userId, AND: [yw], status: 'OVERDUE' } }),
     prisma.signatoryEntry.count({
       where: { assignedToId: userId, status: 'PENDING', qualification: { status: 'IN_PROGRESS' } },
     }),
-    prisma.notification.count({ where: { personId: userId, channel: 'IN_APP', isRead: false } }),
+    prisma.notification.count({ where: { personId: userId, channel: 'IN_APP', isRead: false, ...notificationYearWhere(year) } }),
     isTrainer
       ? prisma.person.findMany({ where: { flaggedForJobReassignment: true }, select: { id: true, flagTopicId: true } })
       : Promise.resolve([] as { id: string; flagTopicId: string | null }[]),
@@ -396,15 +401,17 @@ export default async function DashboardPage() {
   if (!session) redirect('/login')
 
   const { user } = session
+  const year = getSelectedYear()
 
   return (
     <div className="min-h-screen" style={{ background: '#f4f6f8' }}>
 
       {/* Welcome bar */}
       <div
-        className="px-6 py-4 border-b bg-white"
+        className="px-6 py-4 border-b bg-white flex items-start justify-between gap-4"
         style={{ borderColor: '#e5e7eb' }}
       >
+        <div>
         <h1 className="text-xl font-bold text-gray-900">
           Welcome back, {user.name.split(' ')[0]}
         </h1>
@@ -414,13 +421,16 @@ export default async function DashboardPage() {
           {' · '}
           {new Date().toLocaleDateString('en-IN', { weekday: 'long' })}, {formatDate(new Date())}
         </p>
+        </div>
+        <YearSelect year={year} />
       </div>
+      {year !== currentYear() && <div className="px-6 pt-4"><PastYearBanner year={year} /></div>}
 
       {/* What needs doing now — first, for every role */}
-      <PendingActions userId={user.id} isTrainer={hasAnyRole(user, ['TRAINER'])} />
+      <PendingActions userId={user.id} isTrainer={hasAnyRole(user, ['TRAINER'])} year={year} />
 
       {/* Everyone except Viewers attends training (Viewers only monitor) */}
-      {!hasAnyRole(user, ['VIEWER']) && <MyTrainingSection userId={user.id} />}
+      {!hasAnyRole(user, ['VIEWER']) && <MyTrainingSection userId={user.id} year={year} />}
 
       {/* Additional role-specific dashboard content */}
       {hasAnyRole(user, ['TRAINER', 'GUEST_TRAINER']) && (
@@ -428,10 +438,11 @@ export default async function DashboardPage() {
           userId={user.id}
           canViewPersonnel={hasAnyRole(user, PERMISSIONS.VIEW_PERSONNEL)}
           canViewReports={hasAnyRole(user, PERMISSIONS.VIEW_REPORTS_MODULE)}
+          year={year}
         />
       )}
       {hasAnyRole(user, ['ADMINISTRATOR', 'VIEWER']) && (
-        <ReviewerDashboard />
+        <ReviewerDashboard year={year} />
       )}
     </div>
   )

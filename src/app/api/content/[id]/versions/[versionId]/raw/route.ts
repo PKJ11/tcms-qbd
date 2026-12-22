@@ -3,6 +3,7 @@ import { Readable }                       from 'stream'
 import { getSession }                     from '@/lib/auth'
 import { prisma }                         from '@/lib/prisma'
 import { getFileBuffer, getObjectStream } from '@/lib/storage'
+import { assertMaterialNotLocked, MaterialLockedError } from '@/modules/assessment/session'
 
 // Streams PDF/video bytes straight from storage through our own
 // authenticated route — never a signed S3/MinIO URL. PDF is fed to
@@ -19,6 +20,16 @@ export async function GET(
   const session = await getSession()
   if (!session) {
     return NextResponse.json({ message: 'Your session has expired. Please sign in again.' }, { status: 401 })
+  }
+
+  // Locked for this user while their test on the topic is open
+  try {
+    await assertMaterialNotLocked(session.user.id, params.id)
+  } catch (error) {
+    if (error instanceof MaterialLockedError) {
+      return NextResponse.json({ message: error.message, locked: true }, { status: 423 })
+    }
+    throw error
   }
 
   const version = await prisma.materialVersion.findUnique({

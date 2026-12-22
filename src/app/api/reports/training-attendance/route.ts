@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession }                from '@/lib/auth'
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
   let record
   try {
     record = await getTrainingAttendanceRecord({
+      year: getSelectedYear(),
       archived,
       topicId,
       date: dateParam,

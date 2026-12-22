@@ -22,7 +22,8 @@ interface Props {
   userUnitId:       string
   // Deep link (e.g. a calendar reminder): open this report on these filters
   initialReport?:   string
-  initialCalendar?: { departmentId?: string; unitId?: string; year?: number }
+  initialCalendar?: { unitCode?: string; year?: number }
+  year:             number   // year-wise view (lib/year-filter)
 }
 
 export type ReportScope = 'all' | 'team' | 'reportees'
@@ -142,7 +143,7 @@ const PERSON_REPORTS: ReportTab[] = [
 
 export function ReportsHub({
   roles, userId, userName, canViewAll, teamIds, canViewArchive, userDepartmentId, userUnitId,
-  initialReport, initialCalendar,
+  initialReport, initialCalendar, year,
 }: Props) {
   const [openReport, setOpenReport] = useState<ReportTab | null>(
     initialReport && initialReport in TAB_LABELS ? (initialReport as ReportTab) : null
@@ -287,7 +288,7 @@ export function ReportsHub({
             />
           )}
           {openReport === 'matrix'        && (
-            <TrainingMatrixReport scope={scope} orgFilter={orgFilter} archived={isArchived} />
+            <TrainingMatrixReport scope={scope} orgFilter={orgFilter} archived={isArchived} year={year} />
           )}
           {openReport === 'overdue'       && (
             <OverdueReport scope={scope} orgFilter={orgFilter} archived={isArchived} />
@@ -306,10 +307,8 @@ export function ReportsHub({
           )}
           {openReport === 'training-calendar' && (
             <TrainingCalendar
-              canEdit={roles.includes('TRAINER')}
-              defaultDepartmentId={initialCalendar?.departmentId || userDepartmentId}
-              defaultUnitId={initialCalendar?.departmentId ? (initialCalendar.unitId ?? '') : userUnitId}
-              defaultYear={initialCalendar?.year}
+              defaultUnitCode={initialCalendar?.unitCode}
+              defaultYear={initialCalendar?.year ?? year}
             />
           )}
         </div>

@@ -35,12 +35,13 @@ const STATUS_CELL: Record<string, { bg: string; color: string; label: string }> 
   NOT_ASSIGNED: { bg: '#f9fafb', color: '#9ca3af', label: '—'         },
 }
 
-export function TrainingMatrixReport({ scope, orgFilter, archived = false }: { scope: ReportScope; orgFilter: OrgFilterValue; archived?: boolean }) {
+export function TrainingMatrixReport({ scope, orgFilter, archived = false, year }: { scope: ReportScope; orgFilter: OrgFilterValue; archived?: boolean; year: number }) {
   const [matrix,   setMatrix]   = useState<MatrixRow[]>([])
   const [loading,  setLoading]  = useState(false)
   const [filters,  setFilters]  = useState<ReportFilters>(EMPTY_REPORT_FILTERS)
-  const [fromDate, setFromDate] = useState('')
-  const [toDate,   setToDate]   = useState('')
+  // Year-wise view: the period defaults to, and stays within, the selected year
+  const [fromDate, setFromDate] = useState(`${year}-01-01`)
+  const [toDate,   setToDate]   = useState(`${year}-12-31`)
   const isOrgWide = scope === 'all'
 
   // The matrix always depends on a chosen time period — and, for org-wide
@@ -134,6 +135,7 @@ export function TrainingMatrixReport({ scope, orgFilter, archived = false }: { s
         <input
           type="date"
           value={fromDate}
+          min={`${year}-01-01`} max={`${year}-12-31`}
           onChange={(e) => setFromDate(e.target.value)}
           className="px-3 py-2 rounded-lg border text-sm outline-none"
           style={{ borderColor: '#e5e7eb' }}
@@ -142,6 +144,7 @@ export function TrainingMatrixReport({ scope, orgFilter, archived = false }: { s
         <input
           type="date"
           value={toDate}
+          min={`${year}-01-01`} max={`${year}-12-31`}
           onChange={(e) => setToDate(e.target.value)}
           className="px-3 py-2 rounded-lg border text-sm outline-none"
           style={{ borderColor: '#e5e7eb' }}

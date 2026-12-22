@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getSelectedYear } from '@/lib/year-filter'
 import { requireExportJustification } from '@/lib/export-audit'
 import { excelResponse } from '@/modules/reports/excel'
 import { getSession } from '@/lib/auth'
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
   const format         = searchParams.get('format')
   const subordinateIds = await resolveScopeFilter(session.user, searchParams.get('scope'))
 
-  const data = await getSopSelfReadoutList({ subordinateIds })
+  const data = await getSopSelfReadoutList({ subordinateIds, year: getSelectedYear() })
 
   if (format === 'csv') {
     const exportDenied = await requireExportJustification(req, session.user, { report: 'List of SOPs Self Readout', format: 'EXCEL' })

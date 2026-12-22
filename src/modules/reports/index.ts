@@ -14,14 +14,6 @@ export {
   getTrainingEvalObjective,
   getTrainersList,
   getSopSelfReadoutList,
-  getTrainingCalendar,
-  getAddableTopics,
-  addTrainingCalendarTopics,
-  renameTrainingCalendarRow,
-  deleteTrainingCalendarRow,
-  setTrainingCalendarMark,
-  setTrainingCalendarCompletion,
-  importPreviousYearCalendar,
 } from './actions'
 
 // ← imported from utils, not actions
@@ -36,8 +28,6 @@ export type {
   TrainingAttendanceRecord,
   TrainingAttendanceRow,
   TrainerListItem,
-  TrainingCalendarRowDTO,
-  TrainingCalendarData,
   EvalObjectiveQuestion,
   TrainingEvalObjectiveData,
   SopSelfReadoutRow,

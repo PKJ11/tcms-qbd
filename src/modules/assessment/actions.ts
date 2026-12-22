@@ -3,7 +3,6 @@
 import { prisma }        from '@/lib/prisma'
 import { logAuditEvent } from '@/modules/audit-trail'
 import { hasAnyRole }    from '@/lib/permissions'
-import { getRespectiveTrainerIds } from '@/lib/flagged-persons'
 import {
   createQuestionBankSchema,
   submitAttemptSchema,
@@ -18,6 +17,10 @@ import type { Prisma } from '@prisma/client'
 import { assertTopicContentAccess } from '@/modules/topics'
 import { PASSING_PERCENTAGE, QUESTIONS_PER_ATTEMPT, MAX_ATTEMPTS } from './constants'
 import { selectAttemptQuestions } from './selection'
+import { handleNeedsRetraining } from './outcome'
+import {
+  getOpenSession, openSession, closeSessionSubmitted, finaliseExpiredSessions,
+} from './session'
 
 // Resolve the question bank from the version pinned on an assignment. The
 // client also sends a bankId; it must match, but is never used to look the
@@ -192,7 +195,11 @@ export async function getAttemptQuestions(
   questions: QuestionItemSafe[]
   attemptNo: number
   attemptsRemaining: number
+  expiresAt: string
 }> {
+  // A test left open past its time is recorded as failed before anything else
+  await finaliseExpiredSessions({ assignmentId })
+
   // Verify assignment belongs to this person and is in valid state
   const assignment = await prisma.trainingAssignment.findUnique({
     where:  { id: assignmentId },
@@ -240,15 +247,23 @@ export async function getAttemptQuestions(
     where: { personId, assignmentId },
   })
 
-  if (previousAttempts >= bank.maxAttempts) {
+  // A test already open for this assignment (e.g. a second request while it
+  // loads) carries on with the same attempt; otherwise a new one opens. While
+  // it is open the topic's material is locked for this person.
+  const session = (await getOpenSession(assignmentId)) ??
+    (previousAttempts >= bank.maxAttempts ? null : await openSession({
+      assignmentId, personId, topicId: assignment.topicId, attemptNo: previousAttempts + 1,
+    }))
+  if (!session) {
     throw new Error('Maximum attempts exceeded. Please contact your Trainer.')
   }
+  const attemptNo = session.attemptNo
 
   // Select N questions from the active pool of the pinned version. The draw
   // is deterministic per (assignment, attempt) so submitAttempt can re-derive
   // exactly which questions were issued and grade all of them.
   const selected = selectAttemptQuestions(
-    version.questions, bank.questionsPerAttempt, assignmentId, previousAttempts + 1,
+    version.questions, bank.questionsPerAttempt, assignmentId, attemptNo,
   )
 
   // Strip correct answers before sending to client
@@ -269,114 +284,9 @@ export async function getAttemptQuestions(
       maxAttempts:         bank.maxAttempts,
     },
     questions:         safeQuestions,
-    attemptNo:         previousAttempts + 1,
-    attemptsRemaining: bank.maxAttempts - previousAttempts - 1,
-  }
-}
-
-// ── Exhausted all assessment attempts (written or oral) ───────────
-// The system NEVER auto-creates the next training. The failed assignment
-// is marked FAILED and everyone is notified — a Trainer reviews and
-// assigns retraining manually if appropriate. Once three retraining
-// cycles have themselves been failed, the person is flagged for
-// job-reassignment review per SOP QbD-QA-SOP-007 Section 5.11.
-async function handleNeedsRetraining(
-  tx:   Prisma.TransactionClient,
-  opts: { assignmentId: string; personId: string; topicId: string; maxAttempts: number }
-) {
-  await tx.trainingAssignment.update({
-    where: { id: opts.assignmentId },
-    data:  { status: 'FAILED' },
-  })
-
-  // Failed training cycles so far for this person+topic (this one included).
-  // Only FAILED Schedule assignments count — a cycle the person passed
-  // (COMPLETED) is not a failed retraining cycle.
-  const totalRetrain = await tx.trainingAssignment.count({
-    where: {
-      personId: opts.personId,
-      topicId:  opts.topicId,
-      trigger:  'SCHEDULE',
-      status:   'FAILED',
-    },
-  })
-
-  const [person, topic] = await Promise.all([
-    tx.person.findUnique({ where: { id: opts.personId }, select: { name: true, employeeId: true } }),
-    tx.trainingTopic.findUnique({ where: { id: opts.topicId }, select: { name: true } }),
-  ])
-
-  const trainers = await tx.person.findMany({
-    where:  { isActive: true, roles: { some: { role: 'TRAINER' } } },
-    select: { id: true },
-  })
-
-  if (totalRetrain >= 3) {
-    // ── 3 cycles exhausted — flag person for job-reassignment review ──
-    await tx.person.update({
-      where: { id: opts.personId },
-      data:  {
-        flaggedForJobReassignment: true,
-        flaggedAt:      new Date(),
-        flagTopicId:    opts.topicId,
-        flagCycleCount: totalRetrain,
-        flagReason:     `${person?.name ?? 'This analyst'} (${person?.employeeId}) failed "${topic?.name}" training after ${totalRetrain} complete retraining cycles. Job reassignment review required per SOP QbD-QA-SOP-007 Section 5.11.`,
-        resolvedAt:       null,
-        resolvedById:     null,
-        resolutionAction: null,
-        resolutionNotes:  null,
-      },
-    })
-
-    await tx.notification.create({
-      data: {
-        personId: opts.personId,
-        type:     'RETRAINING',
-        channel:  'IN_APP',
-        title:    'Training escalated to Trainer',
-        message:  `You have been unable to achieve competency on "${topic?.name}" after ${totalRetrain} retraining cycles. Your Trainer has been notified and will contact you regarding your job responsibilities.`,
-      },
-    })
-
-    // Only the respective Trainers review and resolve the flag
-    const respective = await getRespectiveTrainerIds(tx, opts.personId, opts.topicId)
-    if (respective.length > 0) {
-      await tx.notification.createMany({
-        data: respective.map((id) => ({
-          personId: id,
-          type:     'RETRAINING' as const,
-          channel:  'IN_APP'     as const,
-          title:    `Job reassignment review — ${person?.name} (${person?.employeeId})`,
-          link:     '/escalations',
-          message:  `${person?.name} has failed "${topic?.name}" training after ${totalRetrain} complete retraining cycles. Per SOP QbD-QA-SOP-007 Section 5.11, job responsibilities must be reviewed. Go to Escalations to take action.`,
-        })),
-      })
-    }
-    return
-  }
-
-  // ── Under 3 cycles — NOTIFY ONLY. No assignment is created; a Trainer
-  // assigns retraining manually if it is warranted. ──
-  await tx.notification.create({
-    data: {
-      personId: opts.personId,
-      type:     'RETRAINING',
-      channel:  'IN_APP',
-      title:    'Assessment not passed',
-      message:  `You did not pass "${topic?.name}" after ${opts.maxAttempts} attempts. Your Trainer has been notified and will review whether retraining is assigned — no new assignment has been created automatically.`,
-    },
-  })
-
-  if (trainers.length > 0) {
-    await tx.notification.createMany({
-      data: trainers.map((th) => ({
-        personId: th.id,
-        type:     'RETRAINING' as const,
-        channel:  'IN_APP'     as const,
-        title:    `Retraining review — ${person?.name} (${person?.employeeId})`,
-        message:  `${person?.name} (${person?.employeeId}) failed "${topic?.name}" after ${opts.maxAttempts} attempts. This would be retraining cycle ${totalRetrain + 1} of 3. Review and assign a retraining if appropriate — the system no longer creates it automatically.`,
-      })),
-    })
+    attemptNo,
+    attemptsRemaining: bank.maxAttempts - attemptNo,
+    expiresAt:         session.expiresAt.toISOString(),
   }
 }
 
@@ -416,6 +326,14 @@ export async function submitAttempt(
   // Bank comes from the pinned version, never from the client
   const bank = await getPinnedBank(assignment.questionBankVersionId, input.bankId)
 
+  // Only a test that is still open can be submitted. One left past its time
+  // has already been recorded as failed.
+  await finaliseExpiredSessions({ assignmentId: input.assignmentId })
+  const session = await getOpenSession(input.assignmentId)
+  if (!session || session.personId !== actorId) {
+    throw new Error('This test is no longer open — it was left, closed or ran out of time, and has been recorded as a failed attempt.')
+  }
+
   // Re-check attempt limit server-side (never trust the client)
   const previousAttempts = await prisma.assessmentAttempt.count({
     where: { personId: actorId, assignmentId: input.assignmentId },
@@ -423,7 +341,12 @@ export async function submitAttempt(
   if (previousAttempts >= bank.maxAttempts) {
     throw new Error('Maximum attempts exceeded')
   }
-  const attemptNo = previousAttempts + 1
+  const attemptNo = session.attemptNo
+  if (attemptNo !== previousAttempts + 1) throw new Error('This attempt has already been recorded')
+  // Closing the session first means a double submit records only once
+  if (!(await closeSessionSubmitted(session.id))) {
+    throw new Error('This test has already been submitted')
+  }
 
   // Re-derive exactly the questions issued for this attempt (same
   // deterministic draw as getAttemptQuestions) from the version pinned on the
@@ -474,7 +397,7 @@ export async function submitAttempt(
         score,
         outcome,
         answers:       issuedAnswers,
-        startedAt:     new Date(input.startedAt),
+        startedAt:     session.startedAt,
         submittedAt:   new Date(),
       },
     })
