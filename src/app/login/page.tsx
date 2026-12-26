@@ -279,17 +279,6 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Forgot password */}
-            <div className="flex items-center justify-end">
-              <a
-                href="/forgot-password"
-                className="text-sm font-medium hover:underline"
-                style={{ color: '#2d6a4f' }}
-              >
-                Forgot password?
-              </a>
-            </div>
-
             {/* Error message */}
             {error && (
               <div

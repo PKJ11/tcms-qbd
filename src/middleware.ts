@@ -60,6 +60,6 @@ export default withAuth(
 // of passing through middleware first. Both routes check the session themselves.
 export const config = {
   matcher: [
-    '/((?!api/auth|api/content$|api/qualifications/[^/]+/documents$|login|forgot-password|change-password|_next/static|_next/image|favicon.ico|icon.jpg).*)',
+    '/((?!api/auth|api/content$|api/qualifications/[^/]+/documents$|login|change-password|_next/static|_next/image|favicon.ico|icon.jpg).*)',
   ],
 }
